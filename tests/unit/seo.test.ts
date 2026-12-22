@@ -19,7 +19,9 @@ describe("SEO metadata, llms.txt, icon, and OpenGraph image", () => {
     expect(llmsText).toContain("/pricing");
     expect(llmsText).toContain("/faq");
 
-    expect(existsSync(path.resolve(process.cwd(), "src/app/icon.svg"))).toBe(true);
+    const iconPath = path.resolve(process.cwd(), "src/app/icon.svg");
+    expect(existsSync(iconPath)).toBe(true);
+    expect(readFileSync(iconPath, "utf8")).toContain(">\n    C\n  </text>");
     expect(existsSync(path.resolve(process.cwd(), "src/app/opengraph-image.tsx"))).toBe(true);
   });
 });
