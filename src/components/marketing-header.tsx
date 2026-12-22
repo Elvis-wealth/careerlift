@@ -87,7 +87,7 @@ export function MarketingHeader() {
   }, [menuOpen]);
 
   return (
-    <header className="mx-4 bg-background py-16 sm:mx-6 lg:mx-[200px]">
+    <header className="mx-4 bg-background py-6 sm:mx-6 lg:mx-[200px]">
       <div className="flex items-center justify-between gap-4">
         <Link href="/" className="focus-ring text-lg font-bold tracking-tight text-foreground">
           CareerLift
