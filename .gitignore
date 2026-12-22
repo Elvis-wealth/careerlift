@@ -6,12 +6,9 @@ node_modules/
 .env
 .env.*
 !.env.example
-.dev.vars
 
-# Next.js and OpenNext build output
+# Next.js build output
 .next/
-.open-next/
-.wrangler/
 out/
 build/
 

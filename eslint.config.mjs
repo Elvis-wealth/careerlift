@@ -5,8 +5,6 @@ export default tseslint.config(
   {
     ignores: [
       ".next/**",
-      ".open-next/**",
-      ".wrangler/**",
       "node_modules/**",
       "src/generated/**",
       "playwright-report/**",

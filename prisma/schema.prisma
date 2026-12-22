@@ -1,0 +1,11 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// No tables created yet (approved in Step 1, Q3).
+// Better Auth and app tables will be proposed before any migration.

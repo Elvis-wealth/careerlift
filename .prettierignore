@@ -1,7 +1,5 @@
 # Build output and generated files
 .next/
-.open-next/
-.wrangler/
 node_modules/
 src/generated/
 playwright-report/
@@ -11,5 +9,6 @@ pnpm-lock.yaml
 # Protected docs and skills (do not auto-format)
 AGENTS.md
 docs/CareerLift-PRD-v0.9.md
+docs/CareerLift-PRD-v0.10.md
 docs/audit/
 .agents/
