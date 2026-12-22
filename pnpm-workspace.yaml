@@ -1,0 +1,10 @@
+allowBuilds:
+  "@prisma/engines": true
+  "@swc/core": true
+  esbuild: true
+  prisma: true
+  protobufjs: true
+  workerd: true
+minimumReleaseAgeExclude:
+  - docx@9.19.0
+  - lucide-react@1.95.0

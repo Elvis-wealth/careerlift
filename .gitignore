@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+.dev.vars
+
+# Next.js and OpenNext build output
+.next/
+.open-next/
+.wrangler/
+out/
+build/
+
+# Prisma generated client
+src/generated/
+
+# Testing artifacts
+playwright-report/
+test-results/
+coverage/
+
+# Misc
+.DS_Store
+*.log
+*.tsbuildinfo
+next-env.d.ts
