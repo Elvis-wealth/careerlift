@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import { Container } from "@/components/container";
+
+export const metadata: Metadata = {
+  title: "FAQ",
+  description:
+    "Frequently asked questions about CareerLift for Nigerian graduates preparing CVs and cover letters.",
+  alternates: { canonical: "/faq" },
+};
 
 const FAQ_ITEMS = [
   {

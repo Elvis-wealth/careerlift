@@ -1,4 +1,11 @@
+import type { Metadata } from "next";
 import { Container } from "@/components/container";
+
+export const metadata: Metadata = {
+  title: "Pricing",
+  description: "Version 1 of CareerLift is free while we test. A paid plan is planned for later.",
+  alternates: { canonical: "/pricing" },
+};
 
 export default function PricingPage() {
   return (

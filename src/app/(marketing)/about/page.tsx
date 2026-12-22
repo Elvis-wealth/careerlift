@@ -1,4 +1,12 @@
+import type { Metadata } from "next";
 import { Container } from "@/components/container";
+
+export const metadata: Metadata = {
+  title: "About",
+  description:
+    "About CareerLift — an installable web app helping Nigerian graduates aged 18+ prepare clear CVs and cover letters.",
+  alternates: { canonical: "/about" },
+};
 
 export default function AboutPage() {
   return (

@@ -1,4 +1,11 @@
+import type { Metadata } from "next";
 import { Container } from "@/components/container";
+
+export const metadata: Metadata = {
+  title: "Testimonials",
+  description: "Placeholder page for future CareerLift graduate stories after testing is complete.",
+  alternates: { canonical: "/testimonials" },
+};
 
 export default function TestimonialsPage() {
   return (
