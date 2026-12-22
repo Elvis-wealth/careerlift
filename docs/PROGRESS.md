@@ -25,10 +25,11 @@
 - **Piece A (Project setup):** Git repo on `chore/setup`; exact versions from `AGENTS.md` 2.1 + approved extra packages installed; Cloudflare packages (`@opennextjs/cloudflare`, `wrangler`) and files (`open-next.config.ts`, `wrangler.jsonc`) removed; `.gitattributes` added; `next.config.ts` simplified for Vercel; `pnpm preview` set to `next build && next start`; Playwright Chromium installed; all scripts in `AGENTS.md` 2.2 and folder structure in 2.3 created; `.env.example` created and `.env` confirmed ignored by Git.
 - **Piece C (Design base):** Strict black-and-white design tokens in `src/app/globals.css`, shared `Button`/`ButtonLink`, `TextInput` (Lucide `AlertCircle` icon + text errors), `Container`, and unit tests (`tests/unit/design-base.test.ts`).
 - **Piece B (Database — code complete, live DB pending Docker):** Created local `.env` (gitignored and secretlint-ignored), `docker-compose.yml` (`pgvector/pgvector:0.8.7-pg17`), `prisma.config.ts`, `prisma/schema.prisma` (no tables yet), `src/server/data/db.ts` (single shared Prisma client via `@prisma/adapter-pg`), `src/app/api/health/route.ts` (`{ status: "ok" }` / `{ status: "not ok" }`, never leaks details), and `tests/unit/health.test.ts`. `pnpm db:generate` succeeded to `src/generated/prisma`.
+- **Piece D (Marketing pages):** Built `src/components/marketing-header.tsx` (text logo, links to Home/Pricing/Testimonials/About/FAQ, `Log in` → `/sign-in`, `Get Started` → `/sign-up`, keyboard-accessible mobile menu with Escape close), `src/app/(marketing)/layout.tsx`, `page.tsx` (single-screen `100svh`/`100vh` hero only), `pricing/page.tsx`, `testimonials/page.tsx` (clearly marked placeholder), `about/page.tsx`, `faq/page.tsx`, and Playwright + axe accessibility tests (`tests/e2e/marketing.spec.ts`). Removed temporary `src/app/page.tsx`.
 
 ### Placeholders
 
-- `src/app/page.tsx` is a temporary starter page (replaced in Piece D).
+- `src/app/(marketing)/testimonials/page.tsx` shows a clearly marked placeholder box (no fake quotes or names).
 
 ### Not connected yet
 
