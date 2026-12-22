@@ -1,40 +1,45 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
+const HEADER_ROUTES = [
+  { path: "/pricing", label: "Pricing", heading: "Pricing" },
+  { path: "/about", label: "About", heading: "About CareerLift" },
+  { path: "/testimonials", label: "Testimonials", heading: "Testimonials" },
+] as const;
+
 const MARKETING_ROUTES = [
   { path: "/", heading: "Fix your CV and write cover letters for real jobs." },
-  { path: "/pricing", heading: "Pricing" },
-  { path: "/testimonials", heading: "Testimonials" },
-  { path: "/about", heading: "About CareerLift" },
+  ...HEADER_ROUTES,
   { path: "/faq", heading: "FAQ" },
 ] as const;
 
-test("header links navigate to every marketing page and auth buttons point to right routes", async ({
+test("header has logo home link, 3 centered nav links, and single Get Started button", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
 
-  await expect(page.getByRole("link", { name: "Log in" })).toHaveAttribute("href", "/sign-in");
-  await expect(
-    page
-      .getByRole("navigation", { name: "Main navigation" })
-      .getByRole("link", { name: "Get Started" }),
-  ).toHaveAttribute("href", "/sign-up");
-  await expect(page.getByRole("main").getByRole("link", { name: "Get Started" })).toHaveAttribute(
+  const header = page.getByRole("banner");
+  await expect(header.getByRole("link", { name: "Log in" })).toHaveCount(0);
+  await expect(header.getByRole("link", { name: "FAQ" })).toHaveCount(0);
+  await expect(header.getByRole("link", { name: "Home" })).toHaveCount(0);
+  await expect(header.getByRole("link", { name: "Get Started" })).toHaveAttribute(
     "href",
     "/sign-up",
   );
+  await expect(header.getByRole("link", { name: "CareerLift" })).toHaveAttribute("href", "/");
 
-  for (const route of MARKETING_ROUTES) {
-    const label = route.path === "/" ? "Home" : route.path.slice(1);
+  for (const route of HEADER_ROUTES) {
     await page
       .getByRole("navigation", { name: "Main navigation" })
-      .getByRole("link", { name: new RegExp(`^${label}$`, "i") })
+      .getByRole("link", { name: route.label })
       .click();
     await expect(page).toHaveURL(route.path);
     await expect(page.getByRole("heading", { name: route.heading })).toBeVisible();
   }
+
+  await header.getByRole("link", { name: "CareerLift" }).click();
+  await expect(page).toHaveURL("/");
 });
 
 test("mobile menu opens and closes with keyboard on a 320px screen", async ({ page }) => {
