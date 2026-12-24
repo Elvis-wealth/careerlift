@@ -1,16 +1,15 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { HOME_TITLE, SITE_DESCRIPTION, SITE_NAME } from "@/lib/site";
 
 const SITE_URL = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
-const SITE_DESCRIPTION =
-  "CareerLift helps Nigerian graduates turn real experience into clear CVs and job-specific cover letters.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  applicationName: "CareerLift",
+  applicationName: SITE_NAME,
   title: {
-    default: "CareerLift — Fix your CV and write cover letters for real jobs",
-    template: "%s | CareerLift",
+    default: HOME_TITLE,
+    template: `%s | ${SITE_NAME}`,
   },
   description: SITE_DESCRIPTION,
   keywords: [
@@ -25,14 +24,14 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "en_NG",
-    siteName: "CareerLift",
-    title: "CareerLift — Fix your CV and write cover letters for real jobs",
+    siteName: SITE_NAME,
+    title: HOME_TITLE,
     description: SITE_DESCRIPTION,
     url: "/",
   },
   twitter: {
     card: "summary_large_image",
-    title: "CareerLift — Fix your CV and write cover letters for real jobs",
+    title: HOME_TITLE,
     description: SITE_DESCRIPTION,
   },
   robots: {
@@ -43,7 +42,8 @@ export const metadata: Metadata = {
     canonical: "/",
   },
   icons: {
-    icon: "/icon.svg",
+    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
+    shortcut: "/icon.svg",
   },
 };
 

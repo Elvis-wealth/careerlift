@@ -1,44 +1,51 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
 import { ButtonLink } from "@/components/button";
+import { useMarketingView } from "@/components/marketing-view";
+import { marketingSections, type MarketingSectionId } from "@/lib/marketing";
 
-const NAV_LINKS = [
-  { href: "/pricing", label: "Pricing" },
-  { href: "/about", label: "About" },
-  { href: "/testimonials", label: "Testimonials" },
-] as const;
-
-function navLinkClasses(isActive: boolean): string {
+function navButtonClasses(isActive: boolean): string {
   const base =
-    "focus-ring rounded-token-sm px-2 py-1 text-sm font-medium text-foreground underline-offset-8 decoration-2 hover:underline active:bg-primary active:text-primary-foreground";
+    "focus-ring cursor-pointer rounded-token-sm px-2 py-1 text-sm font-medium text-foreground underline-offset-8 decoration-2 hover:underline active:bg-primary active:text-primary-foreground";
   return isActive ? `${base} underline` : base;
 }
 
-function DesktopNav({ pathname }: { pathname: string }) {
+function DesktopNav({
+  activeView,
+  onSelect,
+}: {
+  activeView: MarketingSectionId | null;
+  onSelect: (view: MarketingSectionId) => void;
+}) {
   return (
     <nav aria-label="Main navigation" className="hidden items-center justify-center gap-6 md:flex">
-      {NAV_LINKS.map((item) => {
-        const isActive = pathname === item.href;
+      {marketingSections.map((item) => {
+        const isActive = activeView === item.id;
         return (
-          <Link
-            key={item.href}
-            href={item.href}
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => onSelect(item.id)}
             aria-current={isActive ? "page" : undefined}
-            className={navLinkClasses(isActive)}
+            className={navButtonClasses(isActive)}
           >
             {item.label}
-          </Link>
+          </button>
         );
       })}
     </nav>
   );
 }
 
-function MobileMenu({ pathname, onClose }: { pathname: string; onClose: () => void }) {
+function MobileMenu({
+  activeView,
+  onSelect,
+}: {
+  activeView: MarketingSectionId | null;
+  onSelect: (view: MarketingSectionId) => void;
+}) {
   return (
     <nav
       id="mobile-marketing-menu"
@@ -46,20 +53,20 @@ function MobileMenu({ pathname, onClose }: { pathname: string; onClose: () => vo
       className="mt-4 border-t border-border bg-background pt-4 md:hidden"
     >
       <div className="flex flex-col gap-2">
-        {NAV_LINKS.map((item) => {
-          const isActive = pathname === item.href;
+        {marketingSections.map((item) => {
+          const isActive = activeView === item.id;
           return (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={onClose}
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onSelect(item.id)}
               aria-current={isActive ? "page" : undefined}
-              className={`focus-ring rounded-token-sm px-2 py-1.5 text-base font-medium text-foreground underline-offset-4 decoration-2 hover:underline active:bg-primary active:text-primary-foreground ${
+              className={`focus-ring cursor-pointer rounded-token-sm px-2 py-1.5 text-left text-base font-medium text-foreground underline-offset-4 decoration-2 hover:underline active:bg-primary active:text-primary-foreground ${
                 isActive ? "underline" : ""
               }`}
             >
               {item.label}
-            </Link>
+            </button>
           );
         })}
         <div className="pt-2">
@@ -93,7 +100,7 @@ function MenuToggleButton({ open, onToggle }: { open: boolean; onToggle: () => v
 
 export function MarketingHeader() {
   const [menuOpen, setMenuOpen] = useState(false);
-  const pathname = usePathname();
+  const { activeView, setActiveView } = useMarketingView();
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -104,16 +111,22 @@ export function MarketingHeader() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [menuOpen]);
 
+  const handleSelect = (view: MarketingSectionId | null) => {
+    setActiveView(view);
+    setMenuOpen(false);
+  };
+
   return (
     <header className="mx-4 bg-background py-6 sm:mx-6 lg:mx-[200px]">
       <div className="flex items-center justify-between gap-4">
-        <Link
-          href="/"
-          className="focus-ring rounded-token-sm px-1 py-0.5 text-lg font-bold tracking-tight text-foreground underline-offset-4 decoration-2 hover:underline active:bg-primary active:text-primary-foreground"
+        <button
+          type="button"
+          onClick={() => handleSelect(null)}
+          className="focus-ring cursor-pointer rounded-token-sm px-1 py-0.5 text-lg font-bold tracking-tight text-foreground underline-offset-4 decoration-2 hover:underline active:bg-primary active:text-primary-foreground"
         >
           CareerLift
-        </Link>
-        <DesktopNav pathname={pathname} />
+        </button>
+        <DesktopNav activeView={activeView} onSelect={handleSelect} />
         <div className="hidden md:flex">
           <ButtonLink href="/sign-up" variant="primary">
             Get Started
@@ -121,7 +134,7 @@ export function MarketingHeader() {
         </div>
         <MenuToggleButton open={menuOpen} onToggle={() => setMenuOpen((open) => !open)} />
       </div>
-      {menuOpen ? <MobileMenu pathname={pathname} onClose={() => setMenuOpen(false)} /> : null}
+      {menuOpen ? <MobileMenu activeView={activeView} onSelect={handleSelect} /> : null}
     </header>
   );
 }

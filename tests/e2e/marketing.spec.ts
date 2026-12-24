@@ -1,45 +1,41 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
-const HEADER_ROUTES = [
-  { path: "/pricing", label: "Pricing", heading: "Pricing" },
-  { path: "/about", label: "About", heading: "About CareerLift" },
-  { path: "/testimonials", label: "Testimonials", heading: "Testimonials" },
+const VIEW_TABS = [
+  { label: "Pricing", heading: "Pricing", title: "Pricing | CareerLift" },
+  { label: "About", heading: "About CareerLift", title: "About | CareerLift" },
+  { label: "Testimonials", heading: "Testimonials", title: "Testimonials | CareerLift" },
 ] as const;
 
-const MARKETING_ROUTES = [
-  { path: "/", heading: "Fix your CV and write cover letters for real jobs." },
-  ...HEADER_ROUTES,
-  { path: "/faq", heading: "FAQ" },
-] as const;
-
-test("header has logo home link, 3 centered nav links, and single Get Started button", async ({
+test("header switches conditional views on / with dynamic head title and unchanged URL", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
 
+  await expect(page).toHaveTitle("CareerLift — Fix your CV and cover letters");
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", /\/icon\.svg/);
+
   const header = page.getByRole("banner");
-  await expect(header.getByRole("link", { name: "Log in" })).toHaveCount(0);
-  await expect(header.getByRole("link", { name: "FAQ" })).toHaveCount(0);
-  await expect(header.getByRole("link", { name: "Home" })).toHaveCount(0);
   await expect(header.getByRole("link", { name: "Get Started" })).toHaveAttribute(
     "href",
     "/sign-up",
   );
-  await expect(header.getByRole("link", { name: "CareerLift" })).toHaveAttribute("href", "/");
 
-  for (const route of HEADER_ROUTES) {
+  for (const tab of VIEW_TABS) {
     await page
       .getByRole("navigation", { name: "Main navigation" })
-      .getByRole("link", { name: route.label })
+      .getByRole("button", { name: tab.label })
       .click();
-    await expect(page).toHaveURL(route.path);
-    await expect(page.getByRole("heading", { name: route.heading })).toBeVisible();
+    await expect(page).toHaveURL("/");
+    await expect(page).toHaveTitle(tab.title);
+    await expect(page.getByRole("heading", { name: tab.heading })).toBeVisible();
   }
 
-  await header.getByRole("link", { name: "CareerLift" }).click();
+  await header.getByRole("button", { name: "CareerLift" }).click();
   await expect(page).toHaveURL("/");
+  await expect(page).toHaveTitle("CareerLift — Fix your CV and cover letters");
+  await expect(page.getByRole("heading", { name: /Your experience counts\./i })).toBeVisible();
 });
 
 test("mobile menu opens and closes with keyboard on a 320px screen", async ({ page }) => {
@@ -69,20 +65,29 @@ test("home fits one screen at 360x640 and 1440x900", async ({ page }) => {
   }
 });
 
-test("all marketing pages avoid sideways scroll and pass accessibility checks", async ({
+test("home view and all tabs avoid sideways scroll and pass accessibility checks", async ({
   page,
 }) => {
-  for (const route of MARKETING_ROUTES) {
-    for (const width of [320, 360, 768, 1440]) {
-      await page.setViewportSize({ width, height: 800 });
-      await page.goto(route.path);
-      const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > window.innerWidth,
-      );
-      expect(overflow, `Overflow on ${route.path} at ${width}px`).toBe(false);
-    }
+  for (const width of [320, 360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(overflow, `Overflow on / at ${width}px`).toBe(false);
+  }
 
-    const axeResults = await new AxeBuilder({ page }).analyze();
-    expect(axeResults.violations, `Axe violations on ${route.path}`).toEqual([]);
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await page.goto("/");
+  const homeAxe = await new AxeBuilder({ page }).analyze();
+  expect(homeAxe.violations, "Axe violations on home view").toEqual([]);
+
+  for (const tab of VIEW_TABS) {
+    await page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("button", { name: tab.label })
+      .click();
+    const tabAxe = await new AxeBuilder({ page }).analyze();
+    expect(tabAxe.violations, `Axe violations on ${tab.label} view`).toEqual([]);
   }
 });
