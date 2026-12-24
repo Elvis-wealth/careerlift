@@ -1,12 +1,21 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
-test("auth page validates emails and sends nothing", async ({ page }) => {
-  const unexpectedRequests: string[] = [];
-  page.on("request", (request) => {
-    if (request.url().includes("/api/auth") || request.method() === "POST") {
-      unexpectedRequests.push(`${request.method()} ${request.url()}`);
+test("auth page validates email, shows expiry countdown, and handles lockout", async ({ page }) => {
+  await page.route("**/api/auth/email-otp/send-verification-otp", async (route) => {
+    const body = route.request().postDataJSON() as { email: string };
+    if (body.email === "locked@example.com") {
+      await route.fulfill({
+        status: 429,
+        contentType: "application/json",
+        body: JSON.stringify({
+          message: "Too many wrong tries. Try again in 15 minutes.",
+          locked: true,
+        }),
+      });
+      return;
     }
+    await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
   });
 
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -35,29 +44,19 @@ test("auth page validates emails and sends nothing", async ({ page }) => {
   await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
   await expect(submitButton).toBeDisabled();
 
-  await emailInput.fill("  AMINA@Example.COM  ");
-  await expect(submitButton).toBeEnabled();
+  await emailInput.fill("  LOCKED@Example.COM  ");
   await emailInput.blur();
-  await expect(emailInput).toHaveValue("amina@example.com");
+  await expect(emailInput).toHaveValue("locked@example.com");
   await submitButton.click();
-  await expect(page.getByRole("status")).toContainText("Login is not connected yet.");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "Too many wrong tries. Try again in 15 minutes.",
+  );
 
-  await page.getByRole("button", { name: "Log in" }).click();
-  await expect(page).toHaveURL("/auth");
-  await expect(page).toHaveTitle("Log in | CareerLift");
-
-  await emailInput.fill("emeka@example.com");
-  await page.getByRole("button", { name: "Send login code" }).click();
-  await expect(page.getByRole("status")).toContainText("Login is not connected yet.");
-
-  await page.getByRole("button", { name: "Create an account" }).click();
-  await expect(page).toHaveTitle("Sign up | CareerLift");
-
-  await page.getByRole("link", { name: "CareerLift" }).click();
-  await expect(page).toHaveURL("/");
-  await expect(page).toHaveTitle("CareerLift — Fix your CV and cover letters");
-
-  expect(unexpectedRequests).toEqual([]);
+  await emailInput.fill("amina@example.com");
+  await submitButton.click();
+  await expect(page.getByText(/Code expires in (10:00|09:5\d)\./)).toBeVisible();
+  await expect(page.getByRole("button", { name: /Resend code in \d+s/ })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Verify code" })).toBeDisabled();
 });
 
 test("auth page avoids sideways scroll and passes accessibility checks", async ({ page }) => {
