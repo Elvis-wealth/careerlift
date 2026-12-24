@@ -117,7 +117,7 @@ export function MarketingHeader() {
   };
 
   return (
-    <header className="mx-4 bg-background py-6 sm:mx-6 lg:mx-[200px]">
+    <header className="page-shell bg-background py-6">
       <div className="flex items-center justify-between gap-4">
         <button
           type="button"

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Container } from "@/components/container";
 
 export const metadata: Metadata = {
   title: "FAQ",
@@ -35,18 +34,20 @@ const FAQ_ITEMS = [
 
 export default function FaqPage() {
   return (
-    <main className="flex-1 py-12">
-      <Container className="max-w-3xl space-y-6">
-        <h1 className="text-3xl font-bold tracking-tight text-foreground">FAQ</h1>
-        <div className="divide-y divide-border rounded-token-md border border-border">
-          {FAQ_ITEMS.map((item) => (
-            <section key={item.question} className="p-6">
-              <h2 className="text-lg font-semibold text-foreground">{item.question}</h2>
-              <p className="mt-2 text-base leading-relaxed text-foreground">{item.answer}</p>
-            </section>
-          ))}
+    <main className="flex flex-1 flex-col">
+      <section className="page-shell mt-16 pb-12">
+        <div className="max-w-3xl space-y-6">
+          <h1 className="text-3xl font-bold tracking-tight text-foreground">FAQ</h1>
+          <div className="divide-y divide-border rounded-token-md border border-border">
+            {FAQ_ITEMS.map((item) => (
+              <section key={item.question} className="p-6">
+                <h2 className="text-lg font-semibold text-foreground">{item.question}</h2>
+                <p className="mt-2 text-base leading-relaxed text-foreground">{item.answer}</p>
+              </section>
+            ))}
+          </div>
         </div>
-      </Container>
+      </section>
     </main>
   );
 }
