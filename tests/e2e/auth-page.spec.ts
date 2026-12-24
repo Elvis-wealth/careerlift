@@ -16,7 +16,10 @@ test("auth page validates emails and sends nothing", async ({ page }) => {
   await expect(page).toHaveTitle("Sign up | CareerLift");
 
   const emailInput = page.getByLabel("Email address");
-  await emailInput.focus();
+  const submitButton = page.getByRole("button", { name: "Continue" });
+  await expect(emailInput).toBeFocused();
+  await expect(submitButton).toBeDisabled();
+
   await emailInput.blur();
   await expect(page.getByRole("main").getByRole("alert")).toContainText(
     "Enter your email address.",
@@ -26,27 +29,24 @@ test("auth page validates emails and sends nothing", async ({ page }) => {
   await expect(page.getByRole("main").getByRole("alert")).toContainText(
     "Enter a valid email address.",
   );
+  await expect(submitButton).toBeDisabled();
 
   await emailInput.fill("amina@");
   await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
-
-  await emailInput.fill("bad-email");
-  await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toContainText(
-    "Enter a valid email address.",
-  );
+  await expect(submitButton).toBeDisabled();
 
   await emailInput.fill("  AMINA@Example.COM  ");
+  await expect(submitButton).toBeEnabled();
   await emailInput.blur();
   await expect(emailInput).toHaveValue("amina@example.com");
-  await page.getByRole("button", { name: "Continue" }).click();
+  await submitButton.click();
   await expect(page.getByRole("status")).toContainText("Login is not connected yet.");
 
   await page.getByRole("button", { name: "Log in" }).click();
   await expect(page).toHaveURL("/auth");
   await expect(page).toHaveTitle("Log in | CareerLift");
 
-  await page.getByLabel("Email address").fill("emeka@example.com");
+  await emailInput.fill("emeka@example.com");
   await page.getByRole("button", { name: "Send login code" }).click();
   await expect(page.getByRole("status")).toContainText("Login is not connected yet.");
 

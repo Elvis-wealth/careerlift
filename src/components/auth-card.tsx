@@ -72,6 +72,7 @@ function useEmailField() {
 
 function AuthForm({ submitLabel }: { submitLabel: string }) {
   const field = useEmailField();
+  const isValid = validateEmail(field.email) === null;
 
   return (
     <>
@@ -82,12 +83,13 @@ function AuthForm({ submitLabel }: { submitLabel: string }) {
           type="email"
           label="Email address"
           autoComplete="email"
+          autoFocus
           value={field.email}
           onChange={(event) => field.handleChange(event.target.value)}
           onBlur={field.normalizeAndValidate}
           error={field.error}
         />
-        <Button type="submit" variant="primary" className="w-full">
+        <Button type="submit" variant="primary" className="w-full" disabled={!isValid}>
           {submitLabel}
         </Button>
       </form>

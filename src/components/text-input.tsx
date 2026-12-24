@@ -1,4 +1,4 @@
-import { AlertCircle } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import type { InputHTMLAttributes } from "react";
 
 export interface TextInputProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -10,7 +10,7 @@ export interface TextInputProps extends InputHTMLAttributes<HTMLInputElement> {
 export function TextInput({ id, label, error, className = "", ...props }: TextInputProps) {
   const errorId = error ? `${id}-error` : undefined;
   const inputClasses = [
-    "focus-ring w-full rounded-token-sm border border-border bg-background px-3 py-2.5 text-sm text-foreground",
+    "w-full rounded-token-sm border border-border bg-background px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-2 focus:border-foreground",
     error ? "border-2" : "",
     className,
   ]
@@ -29,12 +29,14 @@ export function TextInput({ id, label, error, className = "", ...props }: TextIn
         aria-describedby={errorId}
         {...props}
       />
-      {error ? (
-        <p id={errorId} role="alert" className="flex items-start gap-1.5 text-sm text-foreground">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{error}</span>
-        </p>
-      ) : null}
+      <div className="min-h-5">
+        {error ? (
+          <p id={errorId} role="alert" className="flex items-start gap-1.5 text-sm text-foreground">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }
