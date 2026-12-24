@@ -54,8 +54,12 @@ function useEmailField() {
 
   const handleChange = (value: string) => {
     setEmail(value);
-    if (error) setError(undefined);
     if (submitted) setSubmitted(false);
+    if (value.trim() && !value.includes("@")) {
+      setError("Enter a valid email address.");
+    } else if (error) {
+      setError(undefined);
+    }
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {

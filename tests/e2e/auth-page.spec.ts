@@ -22,6 +22,14 @@ test("auth page validates emails and sends nothing", async ({ page }) => {
     "Enter your email address.",
   );
 
+  await emailInput.fill("amina");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "Enter a valid email address.",
+  );
+
+  await emailInput.fill("amina@");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+
   await emailInput.fill("bad-email");
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText(
