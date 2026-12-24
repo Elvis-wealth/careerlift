@@ -121,19 +121,20 @@ export function AuthCard({
 }) {
   const content = AUTH_CONTENT[mode];
   const [sentEmail, setSentEmail] = useState<string | null>(null);
+  const cardClass = sentEmail ? "max-w-sm" : "max-w-md sm:p-8";
+  const heading = sentEmail ? "Enter Code" : content.heading;
+  const subtitle = sentEmail ? `Enter the 6-digit code sent to ${sentEmail}.` : content.description;
 
   return (
-    <div className="mx-auto w-full max-w-md rounded-token-md border border-border p-6 sm:p-8">
-      <h1 className="text-2xl font-bold tracking-tight text-foreground">{content.heading}</h1>
-      <p className="mt-2 text-sm leading-relaxed text-foreground">
-        {sentEmail ? `Enter the 6-digit code sent to ${sentEmail}.` : content.description}
-      </p>
+    <div className={`mx-auto w-full rounded-token-md border border-border p-6 ${cardClass}`}>
+      <h1 className="text-2xl font-bold tracking-tight text-foreground">{heading}</h1>
+      <p className="mt-2 text-sm leading-relaxed text-foreground">{subtitle}</p>
       {sentEmail ? (
         <CodeStep email={sentEmail} onBack={() => setSentEmail(null)} />
       ) : (
         <EmailStep submitLabel={content.submitLabel} onCodeSent={setSentEmail} />
       )}
-      <p className="mt-6 text-center text-sm text-foreground">
+      <p className={`${sentEmail ? "mt-4" : "mt-6"} text-center text-sm text-foreground`}>
         {content.alternatePrompt}{" "}
         <button
           type="button"

@@ -156,7 +156,7 @@ export function CodeStep({ email, onBack }: { email: string; onBack: () => void 
       : "This code has expired. Send a new one.";
 
   return (
-    <form onSubmit={(e) => void verify.handleVerify(e)} noValidate className="mt-6 space-y-4">
+    <form onSubmit={(e) => void verify.handleVerify(e)} noValidate className="mt-4 space-y-3">
       <p className="text-sm text-foreground">{expiryText}</p>
       <OtpInputField
         value={verify.code}

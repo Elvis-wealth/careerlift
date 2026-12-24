@@ -54,6 +54,7 @@ test("auth page validates email, shows expiry countdown, and handles lockout", a
 
   await emailInput.fill("amina@example.com");
   await submitButton.click();
+  await expect(page.getByRole("heading", { name: "Enter Code" })).toBeVisible();
   await expect(page.getByText(/Code expires in (10:00|09:5\d)\./)).toBeVisible();
   await expect(page.getByRole("button", { name: /Resend code in \d+s/ })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Verify code" })).toBeDisabled();
