@@ -5,7 +5,7 @@ test("home page renders hero at 320px and 1440px without sideways scroll", async
     await page.setViewportSize({ width, height: 640 });
     await page.goto("/");
     await expect(
-      page.getByRole("heading", { name: "Fix your CV and write cover letters for real jobs." }),
+      page.getByRole("heading", { name: "Your experience counts. Make your CV show it." }),
     ).toBeVisible();
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,

@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "CareerLift — Fix your CV and write cover letters for real jobs";
+export const alt = "CareerLift — Your experience counts. Make your CV show it";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -38,7 +38,7 @@ export default function OpenGraphImage() {
       </div>
       <div style={{ fontSize: "72px", fontWeight: 700, letterSpacing: "-2px" }}>CareerLift</div>
       <div style={{ fontSize: "32px", marginTop: "20px", maxWidth: "900px" }}>
-        Fix your CV and write cover letters for real jobs.
+        Your experience counts. Make your CV show it.
       </div>
     </div>,
     { ...size },

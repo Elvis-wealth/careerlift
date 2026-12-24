@@ -3,7 +3,7 @@ import { isSectionEnabled, type MarketingViewId } from "@/lib/marketing";
 function PricingSection() {
   return (
     <section className="page-shell mt-16 pb-12">
-      <div className="max-w-3xl space-y-8">
+      <div className="space-y-8">
         <div className="space-y-4">
           <h1 className="text-3xl font-bold tracking-tight text-foreground">Pricing</h1>
           <div className="rounded-token-md border border-border p-6">
@@ -31,7 +31,7 @@ function PricingSection() {
 function AboutSection() {
   return (
     <section className="page-shell mt-16 pb-12">
-      <div className="max-w-3xl space-y-6">
+      <div className="space-y-6">
         <h1 className="text-3xl font-bold tracking-tight text-foreground">About CareerLift</h1>
         <p className="text-base leading-relaxed text-foreground">
           CareerLift is an installable web app being built to help Nigerian graduates aged 18 and
@@ -58,7 +58,7 @@ function AboutSection() {
 function TestimonialsSection() {
   return (
     <section className="page-shell mt-16 pb-12">
-      <div className="max-w-3xl space-y-6">
+      <div className="space-y-6">
         <h1 className="text-3xl font-bold tracking-tight text-foreground">Testimonials</h1>
         <div className="rounded-token-md border border-border p-6">
           <p className="text-base leading-relaxed text-foreground">
@@ -74,7 +74,7 @@ function TestimonialsSection() {
 function PrivacySection() {
   return (
     <section className="page-shell mt-16 pb-12">
-      <div className="max-w-3xl space-y-6">
+      <div className="space-y-6">
         <h1 className="text-3xl font-bold tracking-tight text-foreground">Privacy Policy</h1>
         <div className="rounded-token-md border border-border p-6">
           <p className="text-base leading-relaxed text-foreground">
@@ -90,7 +90,7 @@ function PrivacySection() {
 function TermsSection() {
   return (
     <section className="page-shell mt-16 pb-12">
-      <div className="max-w-3xl space-y-6">
+      <div className="space-y-6">
         <h1 className="text-3xl font-bold tracking-tight text-foreground">Terms of Service</h1>
         <div className="rounded-token-md border border-border p-6">
           <p className="text-base leading-relaxed text-foreground">

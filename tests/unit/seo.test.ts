@@ -16,8 +16,7 @@ describe("SEO metadata, llms.txt, icon, and OpenGraph image", () => {
     expect(existsSync(llmsPath)).toBe(true);
     const llmsText = readFileSync(llmsPath, "utf8");
     expect(llmsText).toContain("# CareerLift");
-    expect(llmsText).toContain("/pricing");
-    expect(llmsText).toContain("/faq");
+    expect(llmsText).toContain("[Home](/)");
 
     const iconPath = path.resolve(process.cwd(), "src/app/icon.svg");
     expect(existsSync(iconPath)).toBe(true);

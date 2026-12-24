@@ -8,11 +8,7 @@ Current status: Early scaffold preview (login, AI coaching, CV tools, and paymen
 
 ## Pages
 
-- [Home](/): Overview of CareerLift and entry point.
-- [Pricing](/pricing): Version 1 is free while we test. A paid plan is planned for later (no price or date promised yet).
-- [Testimonials](/testimonials): Placeholder — real graduate stories will be added after testing.
-- [About](/about): Who CareerLift is for, project owner, and target launch date.
-- [FAQ](/faq): Supported CV formats, emailed-code sign-in, and explicit version 1 exclusions.
+- [Home](/): Overview of CareerLift and entry point. Pricing, About, and Testimonials render as conditional views on this page.
 
 ## What version 1 is designed to do
 
