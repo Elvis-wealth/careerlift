@@ -25,7 +25,8 @@
 - **Piece A (Project setup):** Git repo on `chore/setup`; exact versions from `AGENTS.md` 2.1 + approved extra packages installed; Cloudflare packages (`@opennextjs/cloudflare`, `wrangler`) and files (`open-next.config.ts`, `wrangler.jsonc`) removed; `.gitattributes` added; `next.config.ts` simplified for Vercel; `pnpm preview` set to `next build && next start`; Playwright Chromium installed; all scripts in `AGENTS.md` 2.2 and folder structure in 2.3 created; `.env.example` created and `.env` confirmed ignored by Git.
 - **Piece C (Design base):** Strict black-and-white design tokens in `src/app/globals.css`, shared `Button`/`ButtonLink`, `TextInput` (Lucide `AlertCircle` icon + text errors), `Container`, and unit tests (`tests/unit/design-base.test.ts`).
 - **Piece B (Database — code complete, live DB pending Docker):** Created local `.env` (gitignored and secretlint-ignored), `docker-compose.yml` (`pgvector/pgvector:0.8.7-pg17`), `prisma.config.ts`, `prisma/schema.prisma` (no tables yet), `src/server/data/db.ts` (single shared Prisma client via `@prisma/adapter-pg`), `src/app/api/health/route.ts` (`{ status: "ok" }` / `{ status: "not ok" }`, never leaks details), and `tests/unit/health.test.ts`. `pnpm db:generate` succeeded to `src/generated/prisma`.
-- **Piece D (Marketing pages):** Built `src/components/marketing-header.tsx` (text logo, links to Home/Pricing/Testimonials/About/FAQ, `Log in` → `/sign-in`, `Get Started` → `/sign-up`, keyboard-accessible mobile menu with Escape close), `src/app/(marketing)/layout.tsx`, `page.tsx` (single-screen `100svh`/`100vh` hero only), `pricing/page.tsx`, `testimonials/page.tsx` (clearly marked placeholder), `about/page.tsx`, `faq/page.tsx`, and Playwright + axe accessibility tests (`tests/e2e/marketing.spec.ts`). Removed temporary `src/app/page.tsx`.
+- **Piece D (Marketing pages):** Built `src/components/marketing-header.tsx` (text logo, links to Pricing/About/Testimonials, single `Get Started` button → `/sign-up`, keyboard-accessible mobile menu), `src/components/marketing-footer.tsx` (`Privacy Policy` and `Terms of Service` mild-hover buttons), conditional views on `/` with dynamic `<title>` (`src/app/(marketing)/sections.tsx`, `src/components/marketing-view.tsx`, `src/components/marketing-title.tsx`, `src/lib/marketing.ts`), `public/llms.txt`, `src/app/icon.svg`, `public/icon.svg`, `src/app/opengraph-image.tsx`, responsive compact letter-spacing token, and Playwright + axe tests.
+- **Piece E (Login & sign-up pages — visual only):** Built `src/lib/email-check.ts`, `src/components/auth-card.tsx` (empty/malformed email validation with Lucide `AlertCircle` icon + text, `"Login is not connected yet."` on valid submit, zero network calls or storage writes, no age/consent wording), `src/app/sign-in/page.tsx`, `src/app/sign-up/page.tsx`, unit tests (`tests/unit/email-check.test.ts`), and Playwright + axe tests (`tests/e2e/auth-pages.spec.ts`).
 
 ### Placeholders
 
@@ -40,3 +41,30 @@
 - Database tables (none approved yet)
 - Live PostgreSQL container (`docker` is not installed yet on Windows)
 - Vercel deployment (not requested yet)
+
+## 2026-12-23 — Marketing sections (branch: `chore/setup`)
+
+### Decisions approved by owner
+
+- Pricing, testimonials and about are not pages and have no URLs. They are **views** rendered conditionally on the home page, one at a time, in place of the hero.
+- Clicking a nav button swaps the view through client-side state; the URL never changes and stays `/`.
+- Defaults: pricing and about enabled; testimonials disabled (no real quotes yet), so no Testimonials button renders.
+- Initial state is hero-only; the CareerLift logo resets the view back to the hero.
+- The old "home fits one screen" test was removed (the hero was the only content; views now swap in).
+- Hero copy summarized: headline `"Fix your CV and cover letters for real jobs."`, description now reuses `SITE_DESCRIPTION`.
+- Hero headline uses a fluid `clamp()` font size (`clamp(1.875rem, 2vw + 1rem, 3.5rem)`), and the header + hero share a `.page-shell` (200px side space on large screens, capped at 1400px).
+- FAQ page removed: it was unreachable (no nav link pointed to `/faq`), so it was removed instead of linked.
+
+### Built
+
+- **Piece E (Marketing views):** New `src/lib/marketing.ts` (section ids/labels/enabled flags), `src/components/marketing-view.tsx` (`MarketingViewProvider` + `useMarketingView` context), `src/app/(marketing)/sections.tsx` (`MarketingSection({ id })` renders the matching view or `null` when disabled), home page and header consume the context, header nav links became buttons that set the active view. Deleted the `pricing/`, `about/` and `testimonials/` page folders. Updated `tests/e2e/marketing.spec.ts`.
+- **Piece F (Dynamic title):** New `src/lib/site.ts` (`SITE_NAME`, `SITE_DESCRIPTION`, `HOME_TITLE`, `pageTitle`), `src/components/marketing-title.tsx` (sets `document.title` from the active view). Root `layout.tsx` now imports the site constants, and the home page renders `MarketingTitle` so the `<title>` follows the view: hero → `HOME_TITLE`, views → `"Pricing | CareerLift"` etc.
+- **Piece G (Hero):** Summarized the hero headline and description (description now `SITE_DESCRIPTION`), added a fluid `.hero-title` (`clamp`) and a shared `.page-shell` (200px side space on large screens, capped at 1400px) applied to the header and hero. Updated the OpenGraph image text and the e2e heading selectors.
+- **Piece H (Micro-interactions + hero alignment):** Buttons invert on hover and show a ring border on press; nav links underline on hover and dim on press; the header menu toggle inverts and rings on press. Header vertical padding tightened to 16px (`py-4`). Hero is now top-aligned (`mt-16`) and left-aligned with the logo instead of vertically/horizontally centred.
+- **Piece I (Remove FAQ):** Deleted `src/app/(marketing)/faq/`, removed the FAQ entry from `public/llms.txt`, and dropped the `/faq` assertion from `tests/unit/seo.test.ts`.
+- **Cleanup:** Removed the unused `Container` component (`src/components/container.tsx`) after the marketing pages moved to `.page-shell`/full-width sections.
+
+### Lessons
+
+- Sharing "which view is active" between the header and the page needs a client context provider wrapped around both in the marketing layout.
+- Each view keeps a single `h1` so axe's "page-has-heading-one" rule passes when it replaces the hero.
