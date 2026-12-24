@@ -1,4 +1,4 @@
-import { isSectionEnabled, type MarketingSectionId } from "@/lib/marketing";
+import { isSectionEnabled, type MarketingViewId } from "@/lib/marketing";
 
 function PricingSection() {
   return (
@@ -71,7 +71,39 @@ function TestimonialsSection() {
   );
 }
 
-export function MarketingSection({ id }: { id: MarketingSectionId }) {
+function PrivacySection() {
+  return (
+    <section className="page-shell mt-16 pb-12">
+      <div className="max-w-3xl space-y-6">
+        <h1 className="text-3xl font-bold tracking-tight text-foreground">Privacy Policy</h1>
+        <div className="rounded-token-md border border-border p-6">
+          <p className="text-base leading-relaxed text-foreground">
+            Placeholder — the final privacy notice is pending legal review under the Nigeria Data
+            Protection Act 2023. No personal data or CVs are collected in this scaffold preview.
+          </p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function TermsSection() {
+  return (
+    <section className="page-shell mt-16 pb-12">
+      <div className="max-w-3xl space-y-6">
+        <h1 className="text-3xl font-bold tracking-tight text-foreground">Terms of Service</h1>
+        <div className="rounded-token-md border border-border p-6">
+          <p className="text-base leading-relaxed text-foreground">
+            Placeholder — final terms of service will be published before launch. Login, AI
+            coaching, and payments are not active in this scaffold preview.
+          </p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function MarketingSection({ id }: { id: MarketingViewId }) {
   if (!isSectionEnabled(id)) return null;
 
   switch (id) {
@@ -81,5 +113,9 @@ export function MarketingSection({ id }: { id: MarketingSectionId }) {
       return <AboutSection />;
     case "testimonials":
       return <TestimonialsSection />;
+    case "privacy":
+      return <PrivacySection />;
+    case "terms":
+      return <TermsSection />;
   }
 }

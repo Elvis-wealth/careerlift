@@ -8,6 +8,7 @@
   --color-border: #000000;
 
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --tracking-compact: clamp(-0.35px, -0.02em, -0.15px);
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -49,6 +50,7 @@ body {
   background-color: var(--color-background);
   color: var(--color-foreground);
   font-family: var(--font-sans);
+  letter-spacing: var(--tracking-compact);
   min-height: 100%;
   margin: 0;
 }
@@ -57,6 +59,30 @@ body {
 .screen-height {
   min-height: 100vh;
   min-height: 100svh;
+}
+
+/* Horizontal page shell: 200px side space on large screens, capped at 1400px so content never overstretches. */
+.page-shell {
+  width: calc(100% - 32px);
+  margin-inline: auto;
+}
+
+@media (min-width: 640px) {
+  .page-shell {
+    width: calc(100% - 48px);
+  }
+}
+
+@media (min-width: 1024px) {
+  .page-shell {
+    width: min(1400px, calc(100% - 400px));
+  }
+}
+
+/* Fluid hero headline: scales with the viewport between 30px and 56px. */
+.hero-title {
+  font-size: clamp(1.875rem, 2vw + 1rem, 3.5rem);
+  line-height: 1.2;
 }
 
 .focus-ring:focus-visible {

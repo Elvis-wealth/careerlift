@@ -7,6 +7,15 @@ const VIEW_TABS = [
   { label: "Testimonials", heading: "Testimonials", title: "Testimonials | CareerLift" },
 ] as const;
 
+const FOOTER_TABS = [
+  { label: "Privacy Policy", heading: "Privacy Policy", title: "Privacy Policy | CareerLift" },
+  {
+    label: "Terms of Service",
+    heading: "Terms of Service",
+    title: "Terms of Service | CareerLift",
+  },
+] as const;
+
 test("header switches conditional views on / with dynamic head title and unchanged URL", async ({
   page,
 }) => {
@@ -25,6 +34,16 @@ test("header switches conditional views on / with dynamic head title and unchang
   for (const tab of VIEW_TABS) {
     await page
       .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("button", { name: tab.label })
+      .click();
+    await expect(page).toHaveURL("/");
+    await expect(page).toHaveTitle(tab.title);
+    await expect(page.getByRole("heading", { name: tab.heading })).toBeVisible();
+  }
+
+  for (const tab of FOOTER_TABS) {
+    await page
+      .getByRole("navigation", { name: "Footer navigation" })
       .getByRole("button", { name: tab.label })
       .click();
     await expect(page).toHaveURL("/");

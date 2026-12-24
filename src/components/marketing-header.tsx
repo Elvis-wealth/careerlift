@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Menu, X } from "lucide-react";
 import { ButtonLink } from "@/components/button";
 import { useMarketingView } from "@/components/marketing-view";
-import { marketingSections, type MarketingSectionId } from "@/lib/marketing";
+import { marketingSections, type MarketingSectionId, type MarketingViewId } from "@/lib/marketing";
 
 function navButtonClasses(isActive: boolean): string {
   const base =
@@ -16,7 +16,7 @@ function DesktopNav({
   activeView,
   onSelect,
 }: {
-  activeView: MarketingSectionId | null;
+  activeView: MarketingViewId | null;
   onSelect: (view: MarketingSectionId) => void;
 }) {
   return (
@@ -43,7 +43,7 @@ function MobileMenu({
   activeView,
   onSelect,
 }: {
-  activeView: MarketingSectionId | null;
+  activeView: MarketingViewId | null;
   onSelect: (view: MarketingSectionId) => void;
 }) {
   return (

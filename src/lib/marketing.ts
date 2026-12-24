@@ -4,8 +4,17 @@ export const marketingSections = [
   { id: "testimonials", label: "Testimonials", enabled: true },
 ] as const;
 
-export type MarketingSectionId = (typeof marketingSections)[number]["id"];
+export const footerSections = [
+  { id: "privacy", label: "Privacy Policy", enabled: true },
+  { id: "terms", label: "Terms of Service", enabled: true },
+] as const;
 
-export function isSectionEnabled(id: MarketingSectionId): boolean {
-  return marketingSections.find((section) => section.id === id)?.enabled ?? false;
+export const allMarketingViews = [...marketingSections, ...footerSections] as const;
+
+export type MarketingSectionId = (typeof marketingSections)[number]["id"];
+export type FooterSectionId = (typeof footerSections)[number]["id"];
+export type MarketingViewId = (typeof allMarketingViews)[number]["id"];
+
+export function isSectionEnabled(id: MarketingViewId): boolean {
+  return allMarketingViews.find((section) => section.id === id)?.enabled ?? false;
 }
