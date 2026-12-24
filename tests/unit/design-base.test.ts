@@ -46,15 +46,17 @@ describe("design tokens and shared components", () => {
     const primary = buttonClasses("primary");
     expect(primary).toContain("bg-primary");
     expect(primary).toContain("text-primary-foreground");
-    expect(primary).toContain("hover:bg-background");
-    expect(primary).toContain("hover:text-foreground");
+    expect(primary).toContain("enabled:hover:bg-background");
+    expect(primary).toContain("enabled:hover:text-foreground");
+    expect(primary).toContain("enabled:active:scale-[0.98]");
     expect(primary).toContain("focus-ring");
 
     const secondary = buttonClasses("secondary");
     expect(secondary).toContain("bg-background");
     expect(secondary).toContain("text-foreground");
-    expect(secondary).toContain("hover:bg-primary");
-    expect(secondary).toContain("hover:text-primary-foreground");
+    expect(secondary).toContain("enabled:hover:bg-primary");
+    expect(secondary).toContain("enabled:hover:text-primary-foreground");
+    expect(secondary).toContain("enabled:active:scale-[0.98]");
     expect(secondary).toContain("border-border");
   });
 });

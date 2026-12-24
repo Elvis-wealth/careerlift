@@ -4,17 +4,28 @@ import type { ButtonHTMLAttributes, ReactNode } from "react";
 export type ButtonVariant = "primary" | "secondary";
 
 const BASE_CLASSES =
-  "focus-ring inline-flex items-center justify-center gap-2 rounded-token-sm border px-4 py-2.5 text-sm font-medium whitespace-nowrap cursor-pointer active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60";
+  "focus-ring inline-flex items-center justify-center gap-2 rounded-token-sm border px-4 py-2.5 text-sm font-medium whitespace-nowrap cursor-pointer disabled:cursor-not-allowed disabled:opacity-60";
 
-const VARIANT_CLASSES: Record<ButtonVariant, string> = {
+const BUTTON_VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    "border-primary bg-primary text-primary-foreground hover:bg-background hover:text-foreground hover:border-border active:bg-primary active:text-primary-foreground",
+    "border-primary bg-primary text-primary-foreground enabled:hover:bg-background enabled:hover:text-foreground enabled:hover:border-border enabled:active:scale-[0.98] enabled:active:bg-primary enabled:active:text-primary-foreground",
   secondary:
-    "border-border bg-background text-foreground hover:bg-primary hover:text-primary-foreground hover:border-primary active:bg-background active:text-foreground",
+    "border-border bg-background text-foreground enabled:hover:bg-primary enabled:hover:text-primary-foreground enabled:hover:border-primary enabled:active:scale-[0.98] enabled:active:bg-background enabled:active:text-foreground",
+};
+
+const LINK_VARIANT_CLASSES: Record<ButtonVariant, string> = {
+  primary:
+    "border-primary bg-primary text-primary-foreground hover:bg-background hover:text-foreground hover:border-border active:scale-[0.98] active:bg-primary active:text-primary-foreground",
+  secondary:
+    "border-border bg-background text-foreground hover:bg-primary hover:text-primary-foreground hover:border-primary active:scale-[0.98] active:bg-background active:text-foreground",
 };
 
 export function buttonClasses(variant: ButtonVariant = "primary", extraClass = ""): string {
-  return [BASE_CLASSES, VARIANT_CLASSES[variant], extraClass].filter(Boolean).join(" ");
+  return [BASE_CLASSES, BUTTON_VARIANT_CLASSES[variant], extraClass].filter(Boolean).join(" ");
+}
+
+function linkClasses(variant: ButtonVariant = "primary", extraClass = ""): string {
+  return [BASE_CLASSES, LINK_VARIANT_CLASSES[variant], extraClass].filter(Boolean).join(" ");
 }
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -50,7 +61,7 @@ export function ButtonLink({
   children,
 }: ButtonLinkProps) {
   return (
-    <Link href={href} className={buttonClasses(variant, className)}>
+    <Link href={href} className={linkClasses(variant, className)}>
       {children}
     </Link>
   );
