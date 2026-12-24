@@ -10,7 +10,8 @@ export default function SignUpPage() {
   return (
     <AuthCard
       heading="Get Started"
-      description="Account setup will use a 6-digit emailed code. No password is needed."
+      description="Enter your email address to start with a 6-digit login code. No password is needed."
+      submitLabel="Continue"
       alternatePrompt="Already have an account?"
       alternateLabel="Log in"
       alternateHref="/sign-in"
