@@ -1,33 +1,31 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import Link from "next/link";
 import { Info } from "lucide-react";
 import { Button } from "@/components/button";
 import { TextInput } from "@/components/text-input";
-import { validateEmail } from "@/lib/email-check";
+import { normalizeEmail, validateEmail } from "@/lib/email-check";
 
-export interface AuthCardProps {
-  heading: string;
-  description: string;
-  submitLabel: string;
-  alternatePrompt: string;
-  alternateLabel: string;
-  alternateHref: string;
-}
+export type AuthMode = "sign-up" | "sign-in";
 
-function AuthHeader() {
-  return (
-    <header className="page-shell py-6">
-      <Link
-        href="/"
-        className="focus-ring inline-block rounded-token-sm px-1 py-0.5 text-lg font-bold tracking-tight text-foreground underline-offset-4 decoration-2 hover:underline"
-      >
-        CareerLift
-      </Link>
-    </header>
-  );
-}
+const AUTH_CONTENT = {
+  "sign-up": {
+    heading: "Get Started",
+    description: "Enter your email address to start with a 6-digit login code.",
+    submitLabel: "Continue",
+    alternatePrompt: "Already have an account?",
+    alternateLabel: "Log in",
+    alternateMode: "sign-in",
+  },
+  "sign-in": {
+    heading: "Log in",
+    description: "Enter your email address to start with a 6-digit login code.",
+    submitLabel: "Send login code",
+    alternatePrompt: "New to CareerLift?",
+    alternateLabel: "Create an account",
+    alternateMode: "sign-up",
+  },
+} as const;
 
 function AuthNotice() {
   return (
@@ -41,64 +39,83 @@ function AuthNotice() {
   );
 }
 
-function AuthForm({ submitLabel }: { submitLabel: string }) {
+function useEmailField() {
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | undefined>(undefined);
   const [submitted, setSubmitted] = useState(false);
 
+  const normalizeAndValidate = () => {
+    const normalized = normalizeEmail(email);
+    setEmail(normalized);
+    const validationError = validateEmail(normalized);
+    setError(validationError ?? undefined);
+    return validationError;
+  };
+
+  const handleChange = (value: string) => {
+    setEmail(value);
+    if (error) setError(undefined);
+    if (submitted) setSubmitted(false);
+  };
+
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const validationError = validateEmail(email);
-    setError(validationError ?? undefined);
-    setSubmitted(!validationError);
+    setSubmitted(!normalizeAndValidate());
   };
+
+  return { email, error, submitted, normalizeAndValidate, handleChange, handleSubmit };
+}
+
+function AuthForm({ submitLabel }: { submitLabel: string }) {
+  const field = useEmailField();
 
   return (
     <>
-      <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-4">
+      <form onSubmit={field.handleSubmit} noValidate className="mt-6 space-y-4">
         <TextInput
           id="email"
           name="email"
           type="email"
           label="Email address"
           autoComplete="email"
-          value={email}
-          onChange={(event) => {
-            setEmail(event.target.value);
-            if (error) setError(undefined);
-            if (submitted) setSubmitted(false);
-          }}
-          error={error}
+          value={field.email}
+          onChange={(event) => field.handleChange(event.target.value)}
+          onBlur={field.normalizeAndValidate}
+          error={field.error}
         />
         <Button type="submit" variant="primary" className="w-full">
           {submitLabel}
         </Button>
       </form>
-      {submitted ? <AuthNotice /> : null}
+      {field.submitted ? <AuthNotice /> : null}
     </>
   );
 }
 
-export function AuthCard(props: AuthCardProps) {
+export function AuthCard({
+  mode,
+  onSwitch,
+}: {
+  mode: AuthMode;
+  onSwitch: (mode: AuthMode) => void;
+}) {
+  const content = AUTH_CONTENT[mode];
+
   return (
-    <div className="screen-height flex flex-col bg-background text-foreground">
-      <AuthHeader />
-      <main className="page-shell mt-12 flex flex-1 flex-col pb-12">
-        <div className="w-full max-w-md rounded-token-md border border-border p-6 sm:p-8">
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">{props.heading}</h1>
-          <p className="mt-2 text-sm leading-relaxed text-foreground">{props.description}</p>
-          <AuthForm submitLabel={props.submitLabel} />
-          <p className="mt-6 text-sm text-foreground">
-            {props.alternatePrompt}{" "}
-            <Link
-              href={props.alternateHref}
-              className="focus-ring font-medium underline underline-offset-4"
-            >
-              {props.alternateLabel}
-            </Link>
-          </p>
-        </div>
-      </main>
+    <div className="mx-auto w-full max-w-md rounded-token-md border border-border p-6 sm:p-8">
+      <h1 className="text-2xl font-bold tracking-tight text-foreground">{content.heading}</h1>
+      <p className="mt-2 text-sm leading-relaxed text-foreground">{content.description}</p>
+      <AuthForm submitLabel={content.submitLabel} />
+      <p className="mt-6 text-center text-sm text-foreground">
+        {content.alternatePrompt}{" "}
+        <button
+          type="button"
+          onClick={() => onSwitch(content.alternateMode)}
+          className="focus-ring cursor-pointer font-medium underline underline-offset-4"
+        >
+          {content.alternateLabel}
+        </button>
+      </p>
     </div>
   );
 }
