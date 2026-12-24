@@ -1,35 +1,16 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
-test("sign-in and sign-up validate emails and send nothing", async ({ page }) => {
-  const unexpectedRequests: string[] = [];
-  page.on("request", (request) => {
-    if (request.url().includes("/api/auth") || request.method() === "POST") {
-      unexpectedRequests.push(`${request.method()} ${request.url()}`);
-    }
-  });
-
+test("sign-in and sign-up show placeholder notice with no auth form", async ({ page }) => {
   await page.goto("/sign-in");
   await expect(page).toHaveTitle("Log in | CareerLift");
-  await page.getByRole("button", { name: "Send login code" }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toContainText("Enter your email address.");
-
-  await page.getByLabel("Email address").fill("bad-email");
-  await page.getByRole("button", { name: "Send login code" }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toContainText(
-    "Enter a valid email address.",
-  );
-
-  await page.getByLabel("Email address").fill("amina@example.com");
-  await page.getByRole("button", { name: "Send login code" }).click();
+  await expect(page.locator("form")).toHaveCount(0);
   await expect(page.getByRole("status")).toContainText("Login is not connected yet.");
 
   await page.getByRole("link", { name: "Create an account" }).click();
   await expect(page).toHaveURL("/sign-up");
   await expect(page).toHaveTitle("Sign up | CareerLift");
-
-  await page.getByLabel("Email address").fill("emeka@example.com");
-  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.locator("form")).toHaveCount(0);
   await expect(page.getByRole("status")).toContainText("Login is not connected yet.");
 
   await page.getByRole("link", { name: "Log in" }).click();
@@ -37,8 +18,6 @@ test("sign-in and sign-up validate emails and send nothing", async ({ page }) =>
 
   await page.getByRole("link", { name: "CareerLift" }).click();
   await expect(page).toHaveURL("/");
-
-  expect(unexpectedRequests).toEqual([]);
 });
 
 test("auth pages avoid sideways scroll and pass accessibility checks", async ({ page }) => {
