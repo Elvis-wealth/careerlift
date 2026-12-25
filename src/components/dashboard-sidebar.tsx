@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Menu, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { LogOut, Menu, X } from "lucide-react";
 
 const COMING_SOON_ITEMS = [
   "Add CV",
@@ -42,6 +43,35 @@ function SidebarNav({ onClose }: { onClose?: () => void }) {
   );
 }
 
+function LogoutButton() {
+  const router = useRouter();
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await fetch("/api/auth/sign-out", { method: "POST" });
+    } finally {
+      window.localStorage.clear();
+      window.sessionStorage.clear();
+      router.push("/");
+      router.refresh();
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={() => void handleLogout()}
+      disabled={loggingOut}
+      className="focus-ring flex cursor-pointer items-center gap-2 rounded-token-sm border-t border-border pt-4 text-left text-sm font-medium text-foreground underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:opacity-60"
+    >
+      <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+      <span>{loggingOut ? "Logging out..." : "Log out"}</span>
+    </button>
+  );
+}
+
 function SidebarContent({ onClose }: { onClose?: () => void }) {
   return (
     <div className="flex h-full flex-col justify-between gap-6 p-4">
@@ -66,12 +96,7 @@ function SidebarContent({ onClose }: { onClose?: () => void }) {
         </div>
         <SidebarNav onClose={onClose} />
       </div>
-      <Link
-        href="/"
-        className="focus-ring rounded-token-sm border-t border-border pt-4 text-sm font-medium text-foreground underline-offset-4 hover:underline"
-      >
-        Back to marketing site
-      </Link>
+      <LogoutButton />
     </div>
   );
 }
