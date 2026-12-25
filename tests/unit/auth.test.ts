@@ -1,13 +1,25 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { PrismaClient } from "@/generated/prisma";
-import { hashIpAddress, hashOtpCode, requestLoginCode, verifyLoginCode } from "@/server/auth/auth";
-import { LOCKOUT_MS, MAX_FAILED_ATTEMPTS, OTP_EXPIRES_SECONDS } from "@/server/auth/lockout";
+import {
+  hashIpAddress,
+  hashOtpCode,
+  hashSessionToken,
+  requestLoginCode,
+  verifyLoginCode,
+} from "@/server/auth/auth";
+import {
+  LOCKOUT_MS,
+  MAX_FAILED_ATTEMPTS,
+  OTP_EXPIRES_SECONDS,
+  RESEND_COOLDOWN_SECONDS,
+} from "@/server/auth/lockout";
 
 interface VerificationRow {
   id: string;
   identifier: string;
   value: string;
   expiresAt: Date;
+  createdAt: Date;
 }
 
 interface LockRow {
@@ -95,9 +107,15 @@ function createFakeStore() {
         rates.set(where.key, next);
         return next;
       },
-      update: async ({ where, data }: { where: { key: string }; data: Partial<RateRow> }) => {
+      update: async ({
+        where,
+        data,
+      }: {
+        where: { key: string };
+        data: { count: { increment: number } };
+      }) => {
         const current = rates.get(where.key)!;
-        const next = { ...current, ...data };
+        const next = { ...current, count: current.count + data.count.increment };
         rates.set(where.key, next);
         return next;
       },
@@ -144,7 +162,7 @@ describe("custom Prisma + crypto auth", () => {
     process.env.IP_HASH_SECRET = "unit-test-ip-hash-key";
   });
 
-  it("hashes OTP and visitor IP addresses with HMAC-SHA256 before storing", async () => {
+  it("HMAC-hashes OTP, IP, and hashes session token before storing", async () => {
     const store = createFakeStore();
     const mailer = createFakeMailer();
     const now = new Date("2026-12-25T10:00:00.000Z");
@@ -159,16 +177,15 @@ describe("custom Prisma + crypto auth", () => {
     expect(store.rates.has(`auth:${expectedIpHash}`)).toBe(true);
     expect(store.rates.has("auth:1.1.1.1")).toBe(false);
     expect(store.verifications.get("amina@example.com")?.value).toBe(hashOtpCode(code));
-    expect(store.verifications.get("amina@example.com")?.value).not.toBe(code);
 
     const first = await verifyLoginCode(
       { email: "amina@example.com", code, ipAddress: "1.1.1.1" },
       { prisma: store.prisma, now },
     );
     expect(first.ok).toBe(true);
-    expect(first.sessionToken).toBeTruthy();
-    expect(store.sessions.get(first.sessionToken!)?.ipAddress).toBe(expectedIpHash);
-    expect(store.sessions.get(first.sessionToken!)?.ipAddress).not.toBe("1.1.1.1");
+    const storedSession = store.sessions.get(hashSessionToken(first.sessionToken!));
+    expect(storedSession?.ipAddress).toBe(expectedIpHash);
+    expect(store.sessions.has(first.sessionToken!)).toBe(false);
 
     const second = await verifyLoginCode(
       { email: "amina@example.com", code, ipAddress: "1.1.1.1" },
@@ -177,7 +194,7 @@ describe("custom Prisma + crypto auth", () => {
     expect(second.ok).toBe(false);
   });
 
-  it("cancels an older code when a new code is requested and rejects expired codes", async () => {
+  it("enforces 60s server resend cooldown, cancels old code, and rejects expired codes", async () => {
     const store = createFakeStore();
     const mailer = createFakeMailer();
     const now = new Date("2026-12-25T10:00:00.000Z");
@@ -186,20 +203,27 @@ describe("custom Prisma + crypto auth", () => {
       { email: "emeka@example.com", ipAddress: "1.1.1.2" },
       { prisma: store.prisma, transport: mailer.transport, now },
     );
+    const tooSoon = await requestLoginCode(
+      { email: "emeka@example.com", ipAddress: "1.1.1.2" },
+      { prisma: store.prisma, transport: mailer.transport, now: new Date(now.getTime() + 10_000) },
+    );
+    expect(tooSoon.status).toBe(429);
+
+    const later = new Date(now.getTime() + RESEND_COOLDOWN_SECONDS * 1000);
     await requestLoginCode(
       { email: "emeka@example.com", ipAddress: "1.1.1.2" },
-      { prisma: store.prisma, transport: mailer.transport, now },
+      { prisma: store.prisma, transport: mailer.transport, now: later },
     );
     const [oldCode, newCode] = mailer.sent;
     const oldTry = await verifyLoginCode(
       { email: "emeka@example.com", code: oldCode!, ipAddress: "1.1.1.2" },
-      { prisma: store.prisma, now },
+      { prisma: store.prisma, now: later },
     );
     expect(oldTry.ok).toBe(false);
 
     const expiredTry = await verifyLoginCode(
       { email: "emeka@example.com", code: newCode!, ipAddress: "1.1.1.2" },
-      { prisma: store.prisma, now: new Date(now.getTime() + OTP_EXPIRES_SECONDS * 1000) },
+      { prisma: store.prisma, now: new Date(later.getTime() + OTP_EXPIRES_SECONDS * 1000) },
     );
     expect(expiredTry.ok).toBe(false);
   });

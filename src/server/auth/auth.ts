@@ -11,6 +11,7 @@ import {
   RATE_LIMIT_MAX_REQUESTS,
   RATE_LIMIT_WINDOW_SECONDS,
   recordFailedAttempt,
+  RESEND_COOLDOWN_SECONDS,
 } from "@/server/auth/lockout";
 import { sendLoginCodeEmail } from "@/server/email/mailer";
 
@@ -31,18 +32,30 @@ export interface AuthResult {
   sessionToken?: string;
 }
 
-export function hashOtpCode(code: string): string {
-  return createHash("sha256").update(code).digest("hex");
+function readHashSecret(override?: string): string {
+  const secret = override ?? process.env.OTP_HASH_SECRET ?? process.env.IP_HASH_SECRET;
+  if (!secret) {
+    throw new Error("Hash secret is not configured.");
+  }
+  return secret;
 }
 
 /**
- * Hashes visitor IP addresses with HMAC-SHA256 so raw IPs are never stored.
+ * Uses HMAC-SHA256 so leaked 6-digit OTP hashes cannot be brute-forced offline.
  */
+export function hashOtpCode(code: string, secret?: string): string {
+  return createHmac("sha256", readHashSecret(secret)).update(code).digest("hex");
+}
+
 export function hashIpAddress(ipAddress: string, secret = process.env.IP_HASH_SECRET): string {
   if (!secret) {
     throw new Error("IP hash secret is not configured.");
   }
   return createHmac("sha256", secret).update(ipAddress).digest("hex");
+}
+
+export function hashSessionToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
 }
 
 function hashesMatch(expectedHex: string, actualHex: string): boolean {
@@ -56,6 +69,9 @@ export function createSessionToken(): string {
   return randomBytes(32).toString("base64url");
 }
 
+/**
+ * Atomically checks and increments per-IP rate limits inside a DB transaction.
+ */
 export async function checkIpRateLimit(
   prisma: PrismaClient,
   ipAddress: string,
@@ -64,26 +80,34 @@ export async function checkIpRateLimit(
   const key = `auth:${hashIpAddress(ipAddress)}`;
   const nowMs = BigInt(now.getTime());
   const windowMs = BigInt(RATE_LIMIT_WINDOW_SECONDS * 1000);
-  const existing = await prisma.rateLimit.findUnique({ where: { key } });
 
-  if (!existing || nowMs - existing.lastRequest >= windowMs) {
-    await prisma.rateLimit.upsert({
-      where: { key },
-      create: { id: randomUUID(), key, count: 1, lastRequest: nowMs },
-      update: { count: 1, lastRequest: nowMs },
-    });
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.rateLimit.findUnique({ where: { key } });
+    if (!existing || nowMs - existing.lastRequest >= windowMs) {
+      await tx.rateLimit.upsert({
+        where: { key },
+        create: { id: randomUUID(), key, count: 1, lastRequest: nowMs },
+        update: { count: 1, lastRequest: nowMs },
+      });
+      return true;
+    }
+    if (existing.count >= RATE_LIMIT_MAX_REQUESTS) return false;
+    await tx.rateLimit.update({ where: { key }, data: { count: { increment: 1 } } });
     return true;
-  }
-
-  if (existing.count >= RATE_LIMIT_MAX_REQUESTS) {
-    return false;
-  }
-
-  await prisma.rateLimit.update({
-    where: { key },
-    data: { count: existing.count + 1 },
   });
-  return true;
+}
+
+async function isInResendCooldown(
+  prisma: PrismaClient,
+  email: string,
+  now: Date,
+): Promise<boolean> {
+  const latest = await prisma.verification.findFirst({
+    where: { identifier: email },
+    orderBy: { createdAt: "desc" },
+  });
+  if (!latest?.createdAt) return false;
+  return now.getTime() - latest.createdAt.getTime() < RESEND_COOLDOWN_SECONDS * 1000;
 }
 
 export async function requestLoginCode(
@@ -93,25 +117,33 @@ export async function requestLoginCode(
   const now = deps.now ?? new Date();
   const email = normalizeEmail(input.email);
 
-  const allowed = await checkIpRateLimit(deps.prisma, input.ipAddress, now);
-  if (!allowed) {
+  if (!(await checkIpRateLimit(deps.prisma, input.ipAddress, now))) {
     return { ok: false, status: 429, message: "Too many requests. Try again shortly." };
   }
-
-  const lock = await getEmailLockout(deps.prisma, email, now);
-  if (lock.locked) {
+  if ((await getEmailLockout(deps.prisma, email, now)).locked) {
     return { ok: false, status: 429, locked: true, message: LOCKOUT_MESSAGE };
+  }
+  if (await isInResendCooldown(deps.prisma, email, now)) {
+    return {
+      ok: false,
+      status: 429,
+      message: "Please wait 60 seconds before requesting a new code.",
+    };
   }
 
   const code = generateLoginCode();
   const expiresAt = new Date(now.getTime() + OTP_EXPIRES_SECONDS * 1000);
-
   // Cancel any earlier code for this email so only the newest code works.
   await deps.prisma.verification.deleteMany({ where: { identifier: email } });
   await deps.prisma.verification.create({
-    data: { id: randomUUID(), identifier: email, value: hashOtpCode(code), expiresAt },
+    data: {
+      id: randomUUID(),
+      identifier: email,
+      value: hashOtpCode(code),
+      expiresAt,
+      createdAt: now,
+    },
   });
-
   await sendLoginCodeEmail({ to: email, code }, deps.transport);
   return { ok: true, status: 200 };
 }
@@ -134,19 +166,19 @@ async function createSessionForEmail(
     await prisma.user.update({ where: { id: user.id }, data: { emailVerified: true } });
   }
 
-  const token = createSessionToken();
+  const rawToken = createSessionToken();
   const expiresAt = new Date(meta.now.getTime() + SESSION_MAX_AGE_SECONDS * 1000);
   await prisma.session.create({
     data: {
       id: randomUUID(),
-      token,
+      token: hashSessionToken(rawToken),
       userId: user.id,
       expiresAt,
       ipAddress: hashIpAddress(meta.ipAddress),
       userAgent: meta.userAgent ?? null,
     },
   });
-  return token;
+  return rawToken;
 }
 
 export async function verifyLoginCode(
@@ -156,23 +188,21 @@ export async function verifyLoginCode(
   const now = deps.now ?? new Date();
   const email = normalizeEmail(input.email);
 
-  const allowed = await checkIpRateLimit(deps.prisma, input.ipAddress, now);
-  if (!allowed) {
+  if (!(await checkIpRateLimit(deps.prisma, input.ipAddress, now))) {
     return { ok: false, status: 429, message: "Too many requests. Try again shortly." };
   }
-
-  const lock = await getEmailLockout(deps.prisma, email, now);
-  if (lock.locked) {
+  if ((await getEmailLockout(deps.prisma, email, now)).locked) {
     return { ok: false, status: 429, locked: true, message: LOCKOUT_MESSAGE };
   }
 
+  // Count the attempt atomically BEFORE checking the code so parallel guesses cannot bypass lockout.
+  const attemptLock = await recordFailedAttempt(deps.prisma, email, now);
   const record = await deps.prisma.verification.findFirst({ where: { identifier: email } });
   const isExpired = !record || record.expiresAt <= now;
   const isValid = !isExpired && hashesMatch(record.value, hashOtpCode(input.code.trim()));
 
   if (!isValid) {
-    const nextLock = await recordFailedAttempt(deps.prisma, email, now);
-    if (nextLock.locked) {
+    if (attemptLock.locked) {
       return { ok: false, status: 429, locked: true, message: LOCKOUT_MESSAGE };
     }
     return { ok: false, status: 400, message: "Code is wrong or expired. Send a new one." };
