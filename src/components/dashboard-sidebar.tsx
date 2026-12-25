@@ -3,20 +3,26 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LogOut, Menu, X } from "lucide-react";
+import { LogOut, Menu, Plus, X } from "lucide-react";
 
-function SidebarNav({ onClose }: { onClose?: () => void }) {
+function SidebarChatControls({ onClose }: { onClose?: () => void }) {
   return (
-    <nav aria-label="Dashboard navigation" className="flex flex-col gap-1">
+    <div className="space-y-6">
       <Link
         href="/home"
-        aria-current="page"
         onClick={onClose}
-        className="focus-ring rounded-token-sm border border-border bg-primary px-3 py-2 text-sm font-medium text-primary-foreground"
+        className="focus-ring flex w-full items-center justify-center gap-2 rounded-token-sm border border-primary bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-background hover:text-foreground hover:border-border active:scale-[0.98]"
       >
-        Home
+        <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <span>New chat</span>
       </Link>
-    </nav>
+      <section aria-label="Chat history" className="space-y-2">
+        <h2 className="px-1 text-xs font-semibold uppercase tracking-wide text-foreground">
+          Chat history
+        </h2>
+        <p className="px-1 text-sm text-foreground opacity-70">No chats yet.</p>
+      </section>
+    </div>
   );
 }
 
@@ -71,7 +77,7 @@ function SidebarContent({ onClose }: { onClose?: () => void }) {
             </button>
           ) : null}
         </div>
-        <SidebarNav onClose={onClose} />
+        <SidebarChatControls onClose={onClose} />
       </div>
       <LogoutButton />
     </div>
