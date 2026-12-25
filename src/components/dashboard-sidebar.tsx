@@ -5,17 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { LogOut, Menu, X } from "lucide-react";
 
-const COMING_SOON_ITEMS = [
-  "Add CV",
-  "Scan CV",
-  "Guided Form",
-  "CV Review",
-  "Job Advert",
-  "Cover Letter",
-  "Download",
-  "Account",
-] as const;
-
 function SidebarNav({ onClose }: { onClose?: () => void }) {
   return (
     <nav aria-label="Dashboard navigation" className="flex flex-col gap-1">
@@ -27,18 +16,6 @@ function SidebarNav({ onClose }: { onClose?: () => void }) {
       >
         Home
       </Link>
-      {COMING_SOON_ITEMS.map((label) => (
-        <div
-          key={label}
-          aria-disabled="true"
-          className="flex items-center justify-between gap-2 rounded-token-sm px-3 py-2 text-sm text-foreground opacity-60"
-        >
-          <span>{label}</span>
-          <span className="rounded-token-sm border border-border px-1.5 py-0.5 text-xs">
-            Coming soon
-          </span>
-        </div>
-      ))}
     </nav>
   );
 }
