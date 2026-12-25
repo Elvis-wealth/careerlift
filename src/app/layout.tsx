@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { HOME_TITLE, SITE_DESCRIPTION, SITE_NAME } from "@/lib/site";
 
-const SITE_URL = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
+const SITE_URL = process.env.APP_URL ?? "http://localhost:3000";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
