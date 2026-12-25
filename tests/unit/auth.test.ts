@@ -72,20 +72,6 @@ function createFakeStore() {
     },
     emailLockout: {
       findUnique: async ({ where }: { where: { email: string } }) => locks.get(where.email) ?? null,
-      upsert: async ({
-        where,
-        create,
-        update,
-      }: {
-        where: { email: string };
-        create: LockRow;
-        update: Partial<LockRow>;
-      }) => {
-        const current = locks.get(where.email);
-        const next: LockRow = current ? { ...current, ...update } : { ...create };
-        locks.set(where.email, next);
-        return next;
-      },
       deleteMany: async ({ where }: { where: { email: string } }) => {
         locks.delete(where.email);
         return { count: 1 };
@@ -139,6 +125,26 @@ function createFakeStore() {
       },
     },
     $transaction: async <T>(fn: (tx: unknown) => Promise<T>) => fn(db),
+    $queryRaw: async (_strings: unknown, ...values: unknown[]) => {
+      const email = values[0] as string;
+      const now = values[1] as Date;
+      const lockAt = values[4] as Date;
+      const current = locks.get(email);
+      let next: LockRow;
+      if (current?.lockedUntil && current.lockedUntil > now) {
+        next = current;
+      } else {
+        const base = current?.lockedUntil ? 0 : (current?.failedAttempts ?? 0);
+        const attempts = base + 1;
+        next = {
+          email,
+          failedAttempts: attempts,
+          lockedUntil: attempts >= MAX_FAILED_ATTEMPTS ? lockAt : null,
+        };
+      }
+      locks.set(email, next);
+      return [{ failedAttempts: next.failedAttempts, lockedUntil: next.lockedUntil }];
+    },
   };
 
   return { prisma: db as unknown as PrismaClient, verifications, sessions, rates };

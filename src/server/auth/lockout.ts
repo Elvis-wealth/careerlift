@@ -28,8 +28,8 @@ export async function getEmailLockout(
 }
 
 /**
- * Atomically increments failedAttempts in PostgreSQL so concurrent guesses
- * cannot slip past the 5-attempt lockout limit.
+ * Atomically increments failedAttempts with a single INSERT ... ON CONFLICT
+ * ... DO UPDATE so concurrent guesses cannot slip past the 5-attempt lockout.
  */
 export async function recordFailedAttempt(
   prisma: PrismaClient,
@@ -37,25 +37,32 @@ export async function recordFailedAttempt(
   now = new Date(),
 ): Promise<LockoutStatus> {
   const email = normalizeEmail(rawEmail);
-  return prisma.$transaction(async (tx) => {
-    const existing = await tx.emailLockout.findUnique({ where: { email } });
-    if (existing?.lockedUntil && existing.lockedUntil > now) {
-      return { locked: true, lockedUntil: existing.lockedUntil };
-    }
+  const lockAt = new Date(now.getTime() + LOCKOUT_MS);
+  const rows = await prisma.$queryRaw<Array<{ failedAttempts: number; lockedUntil: Date | null }>>`
+    INSERT INTO "emailLockout" ("email", "failedAttempts", "lockedUntil", "updatedAt")
+    VALUES (${email}, 1, NULL, NOW())
+    ON CONFLICT ("email") DO UPDATE SET
+      "failedAttempts" = CASE
+        WHEN "emailLockout"."lockedUntil" > ${now} THEN "emailLockout"."failedAttempts"
+        WHEN "emailLockout"."lockedUntil" IS NOT NULL THEN 1
+        ELSE "emailLockout"."failedAttempts" + 1
+      END,
+      "lockedUntil" = CASE
+        WHEN "emailLockout"."lockedUntil" > ${now} THEN "emailLockout"."lockedUntil"
+        WHEN (
+          CASE WHEN "emailLockout"."lockedUntil" IS NOT NULL THEN 1 ELSE "emailLockout"."failedAttempts" + 1 END
+        ) >= ${MAX_FAILED_ATTEMPTS} THEN ${lockAt}
+        ELSE NULL
+      END,
+      "updatedAt" = NOW()
+    RETURNING "failedAttempts", "lockedUntil"
+  `;
 
-    const baseAttempts = existing?.lockedUntil ? 0 : (existing?.failedAttempts ?? 0);
-    const nextAttempts = baseAttempts + 1;
-    const lockedUntil =
-      nextAttempts >= MAX_FAILED_ATTEMPTS ? new Date(now.getTime() + LOCKOUT_MS) : null;
-
-    await tx.emailLockout.upsert({
-      where: { email },
-      create: { email, failedAttempts: nextAttempts, lockedUntil },
-      update: { failedAttempts: nextAttempts, lockedUntil },
-    });
-
-    return { locked: lockedUntil !== null, lockedUntil };
-  });
+  const row = rows[0];
+  return {
+    locked: Boolean(row?.lockedUntil && row.lockedUntil > now),
+    lockedUntil: row?.lockedUntil ?? null,
+  };
 }
 
 export async function clearEmailLockout(prisma: PrismaClient, rawEmail: string): Promise<void> {
