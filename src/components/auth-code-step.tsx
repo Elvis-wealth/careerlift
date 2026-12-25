@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { Info } from "lucide-react";
 import { Button } from "@/components/button";
 import { TextInput } from "@/components/text-input";
@@ -26,6 +27,7 @@ function StatusNotice({ text }: { text: string }) {
 }
 
 function useVerifyHandler(email: string, expiresLeft: number) {
+  const router = useRouter();
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | undefined>(undefined);
   const [status, setStatus] = useState<string | null>(null);
@@ -46,7 +48,7 @@ function useVerifyHandler(email: string, expiresLeft: number) {
     } else if (!result.ok) {
       setError("Code is wrong or expired. Send a new one.");
     } else {
-      setStatus("Signed in.");
+      router.push("/home");
     }
   };
 

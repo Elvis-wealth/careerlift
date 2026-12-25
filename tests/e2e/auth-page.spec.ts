@@ -52,12 +52,21 @@ test("auth page validates email, shows expiry countdown, and handles lockout", a
     "Too many wrong tries. Try again in 15 minutes.",
   );
 
+  await page.route("**/api/auth/sign-in/email-otp", async (route) => {
+    await route.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' });
+  });
+
   await emailInput.fill("amina@example.com");
   await submitButton.click();
   await expect(page.getByRole("heading", { name: "Enter Code" })).toBeVisible();
   await expect(page.getByText(/Code expires in (10:00|09:5\d)\./)).toBeVisible();
   await expect(page.getByRole("button", { name: /Resend code in \d+s/ })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Verify code" })).toBeDisabled();
+
+  await page.getByLabel("6-digit login code").fill("123456");
+  await page.getByRole("button", { name: "Verify code" }).click();
+  await expect(page).toHaveURL("/home");
+  await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
 });
 
 test("auth page avoids sideways scroll and passes accessibility checks", async ({ page }) => {
