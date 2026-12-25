@@ -5,6 +5,7 @@ import {
   SESSION_MAX_AGE_SECONDS,
   verifyLoginCode,
 } from "@/server/auth/auth";
+import { sendOtpSchema, verifyOtpSchema } from "@/server/auth/schemas";
 import { getDb } from "@/server/data/db";
 
 const OTP_SEND_PATH = "/api/auth/email-otp/send-verification-otp";
@@ -27,11 +28,11 @@ function readCookie(request: Request, name: string): string | null {
   return null;
 }
 
-async function readBody(request: Request): Promise<{ email?: string; otp?: string }> {
+async function readJsonBody(request: Request): Promise<unknown> {
   try {
-    return (await request.json()) as { email?: string; otp?: string };
+    return await request.json();
   } catch {
-    return {};
+    return null;
   }
 }
 
@@ -59,13 +60,14 @@ export async function GET(request: Request): Promise<NextResponse> {
 }
 
 async function handleSendOtp(request: Request): Promise<NextResponse> {
-  const body = await readBody(request);
-  if (!body.email) {
-    return NextResponse.json({ message: "Enter your email address." }, { status: 400 });
+  const parsed = sendOtpSchema.safeParse(await readJsonBody(request));
+  if (!parsed.success) {
+    const message = parsed.error.issues[0]?.message ?? "Enter a valid email address.";
+    return NextResponse.json({ message }, { status: 400 });
   }
   try {
     const result = await requestLoginCode(
-      { email: body.email, ipAddress: readClientIp(request) },
+      { email: parsed.data.email, ipAddress: readClientIp(request) },
       { prisma: getDb() },
     );
     return NextResponse.json(
@@ -78,14 +80,15 @@ async function handleSendOtp(request: Request): Promise<NextResponse> {
 }
 
 async function handleVerifyOtp(request: Request): Promise<NextResponse> {
-  const body = await readBody(request);
-  if (!body.email || !body.otp) {
-    return NextResponse.json({ message: "Enter your email and 6-digit code." }, { status: 400 });
+  const parsed = verifyOtpSchema.safeParse(await readJsonBody(request));
+  if (!parsed.success) {
+    const message = parsed.error.issues[0]?.message ?? "Enter your email and 6-digit code.";
+    return NextResponse.json({ message }, { status: 400 });
   }
   const result = await verifyLoginCode(
     {
-      email: body.email,
-      code: body.otp,
+      email: parsed.data.email,
+      code: parsed.data.otp,
       ipAddress: readClientIp(request),
       userAgent: request.headers.get("user-agent") ?? undefined,
     },
