@@ -1,6 +1,6 @@
 ---
 name: login
-description: "Use when building, changing or testing sign-in: emailed codes, resend, wrong or expired codes, lockout, sessions, sign-out, Better Auth, Nodemailer or Brevo. Covers src/app/sign-in/, src/app/api/auth/, src/server/auth/ and src/server/email/. Do not use for consent, the age box or account deletion; use user-data."
+description: "Use when building, changing or testing sign-in: emailed codes, resend, wrong or expired codes, lockout, sessions, sign-out, Better Auth, Nodemailer (SMTP). Covers src/app/sign-in/, src/app/api/auth/, src/server/auth/ and src/server/email/. Do not use for consent, the age box or account deletion; use user-data."
 ---
 Load when: the task touches sign-in, login codes, sessions, sign-out or login emails.
 Skip when: the task is about consent, age, stored CVs or deleting an account. Use `user-data`.

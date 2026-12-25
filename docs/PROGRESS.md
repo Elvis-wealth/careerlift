@@ -27,6 +27,7 @@
 - **Piece B (Database — code complete, live DB pending Docker):** Created local `.env` (gitignored and secretlint-ignored), `docker-compose.yml` (`pgvector/pgvector:0.8.7-pg17`), `prisma.config.ts`, `prisma/schema.prisma` (no tables yet), `src/server/data/db.ts` (single shared Prisma client via `@prisma/adapter-pg`), `src/app/api/health/route.ts` (`{ status: "ok" }` / `{ status: "not ok" }`, never leaks details), and `tests/unit/health.test.ts`. `pnpm db:generate` succeeded to `src/generated/prisma`.
 - **Piece D (Marketing pages):** Built `src/components/marketing-header.tsx` (text logo, links to Pricing/About/Testimonials, single `Get Started` button → `/sign-up`, keyboard-accessible mobile menu), `src/components/marketing-footer.tsx` (`Privacy Policy` and `Terms of Service` mild-hover buttons), conditional views on `/` with dynamic `<title>` (`src/app/(marketing)/sections.tsx`, `src/components/marketing-view.tsx`, `src/components/marketing-title.tsx`, `src/lib/marketing.ts`), `public/llms.txt`, `src/app/icon.svg`, `public/icon.svg`, `src/app/opengraph-image.tsx`, responsive compact letter-spacing token, and Playwright + axe tests.
 - **Piece E (Login & sign-up pages — visual only):** Built `src/lib/email-check.ts`, `src/components/auth-card.tsx` (empty/malformed email validation with Lucide `AlertCircle` icon + text, `"Login is not connected yet."` on valid submit, zero network calls or storage writes, no age/consent wording), `src/app/sign-in/page.tsx`, `src/app/sign-up/page.tsx`, unit tests (`tests/unit/email-check.test.ts`), and Playwright + axe tests (`tests/e2e/auth-pages.spec.ts`).
+- **Auth database schema (branch: `auth`):** Updated `prisma/schema.prisma` (PostgreSQL) with approved tables for Better Auth (`User`, `Session`, `Account`, `Verification`, `RateLimit`) and atomic per-email lockout (`EmailLockout`). No age/consent fields yet (PRD Q4 open). Migration file (`pnpm db:migrate`) pending running PostgreSQL database; owner runs `pnpm db:apply`.
 
 ### Placeholders
 
@@ -34,7 +35,7 @@
 
 ### Not connected yet
 
-- Real login / Better Auth / Brevo email
+- Real login / Better Auth / SMTP email
 - AI calls (Gemini / DeepSeek)
 - CV file/photo/voice capture
 - Payments (Later in PRD)
@@ -54,6 +55,7 @@
 - Hero copy summarized: headline `"Fix your CV and cover letters for real jobs."`, description now reuses `SITE_DESCRIPTION`.
 - Hero headline uses a fluid `clamp()` font size (`clamp(1.875rem, 2vw + 1rem, 3.5rem)`), and the header + hero share a `.page-shell` (200px side space on large screens, capped at 1400px).
 - FAQ page removed: it was unreachable (no nav link pointed to `/faq`), so it was removed instead of linked.
+- Auth is a dedicated **page** at `/auth`. Sign-up and login are conditional **views** on that page (toggled via the card's "Log in" / "Create an account" links). No "Log in" button in the header: "Get Started" links to `/auth` (sign-up view).
 
 ### Built
 
@@ -63,6 +65,8 @@
 - **Piece H (Micro-interactions + hero alignment):** Buttons invert on hover and show a ring border on press; nav links underline on hover and dim on press; the header menu toggle inverts and rings on press. Header vertical padding tightened to 16px (`py-4`). Hero is now top-aligned (`mt-16`) and left-aligned with the logo instead of vertically/horizontally centred.
 - **Piece I (Remove FAQ):** Deleted `src/app/(marketing)/faq/`, removed the FAQ entry from `public/llms.txt`, and dropped the `/faq` assertion from `tests/unit/seo.test.ts`.
 - **Cleanup:** Removed the unused `Container` component (`src/components/container.tsx`) after the marketing pages moved to `.page-shell`/full-width sections.
+- **Piece J (Auth views):** Added `authViews` (`sign-up`, `sign-in`) to `marketing.ts` and renamed `allMarketingViews` → `allViews`; refactored `auth-card.tsx` into `AuthView({ id })` (no own header, alternate link now a view switch); wired `Get Started` (header + hero) to open the sign-up view; deleted the `sign-up/` and `sign-in/` pages. Rewrote the e2e test as `tests/e2e/auth-views.spec.ts`.
+- **Piece K (Auth page):** Reverted auth out of the marketing view system; added `src/app/auth/page.tsx` + `src/components/auth-flow.tsx` (a dedicated page with sign-up/login as toggled views); refactored `auth-card.tsx` into a presentational `AuthCard({ mode, onSwitch })`; "Get Started" (header + hero) now links to `/auth`. Rewrote the e2e test as `tests/e2e/auth-page.spec.ts`.
 
 ### Lessons
 

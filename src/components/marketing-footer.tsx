@@ -19,7 +19,7 @@ export function MarketingFooter() {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveView(item.id)}
-                  aria-current={isActive ? "page" : undefined}
+                  aria-current={isActive ? "true" : undefined}
                   className={`focus-ring cursor-pointer text-sm text-foreground underline-offset-4 hover:underline ${
                     isActive ? "underline" : ""
                   }`}

@@ -28,7 +28,7 @@ function DesktopNav({
             key={item.id}
             type="button"
             onClick={() => onSelect(item.id)}
-            aria-current={isActive ? "page" : undefined}
+            aria-current={isActive ? "true" : undefined}
             className={navButtonClasses(isActive)}
           >
             {item.label}
@@ -39,38 +39,56 @@ function DesktopNav({
   );
 }
 
+function MobileNavButton({
+  item,
+  isActive,
+  onSelect,
+}: {
+  item: (typeof marketingSections)[number];
+  isActive: boolean;
+  onSelect: (view: MarketingSectionId) => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(item.id)}
+      aria-current={isActive ? "true" : undefined}
+      className={`focus-ring cursor-pointer rounded-token-sm px-2 py-1.5 text-left text-base font-medium text-foreground underline-offset-4 decoration-2 hover:underline active:bg-primary active:text-primary-foreground ${
+        isActive ? "underline" : ""
+      }`}
+    >
+      {item.label}
+    </button>
+  );
+}
+
 function MobileMenu({
   activeView,
   onSelect,
+  open,
 }: {
   activeView: MarketingViewId | null;
   onSelect: (view: MarketingSectionId) => void;
+  open: boolean;
 }) {
   return (
     <nav
       id="mobile-marketing-menu"
       aria-label="Mobile navigation"
+      hidden={!open}
       className="mt-4 border-t border-border bg-background pt-4 md:hidden"
     >
       <div className="flex flex-col gap-2">
-        {marketingSections.map((item) => {
-          const isActive = activeView === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onSelect(item.id)}
-              aria-current={isActive ? "page" : undefined}
-              className={`focus-ring cursor-pointer rounded-token-sm px-2 py-1.5 text-left text-base font-medium text-foreground underline-offset-4 decoration-2 hover:underline active:bg-primary active:text-primary-foreground ${
-                isActive ? "underline" : ""
-              }`}
-            >
-              {item.label}
-            </button>
-          );
-        })}
+        {marketingSections.map((item) => (
+          <MobileNavButton
+            key={item.id}
+            item={item}
+            isActive={activeView === item.id}
+            onSelect={onSelect}
+          />
+        ))}
         <div className="pt-2">
-          <ButtonLink href="/sign-up" variant="primary" className="w-full">
+          <ButtonLink href="/auth" variant="primary" className="w-full">
             Get Started
           </ButtonLink>
         </div>
@@ -128,13 +146,13 @@ export function MarketingHeader() {
         </button>
         <DesktopNav activeView={activeView} onSelect={handleSelect} />
         <div className="hidden md:flex">
-          <ButtonLink href="/sign-up" variant="primary">
+          <ButtonLink href="/auth" variant="primary">
             Get Started
           </ButtonLink>
         </div>
         <MenuToggleButton open={menuOpen} onToggle={() => setMenuOpen((open) => !open)} />
       </div>
-      {menuOpen ? <MobileMenu activeView={activeView} onSelect={handleSelect} /> : null}
+      <MobileMenu activeView={activeView} onSelect={handleSelect} open={menuOpen} />
     </header>
   );
 }

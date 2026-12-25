@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { validateEmail } from "@/lib/email-check";
+import { normalizeEmail, validateEmail } from "@/lib/email-check";
+
+describe("normalizeEmail", () => {
+  it("trims surrounding spaces and lowercases email values", () => {
+    expect(normalizeEmail("  AMINA@Example.COM  ")).toBe("amina@example.com");
+    expect(normalizeEmail("   ")).toBe("");
+  });
+});
 
 describe("validateEmail", () => {
   it("rejects empty and whitespace-only values", () => {
@@ -15,6 +22,6 @@ describe("validateEmail", () => {
 
   it("accepts well-formed email addresses", () => {
     expect(validateEmail("amina@example.com")).toBeNull();
-    expect(validateEmail("  emeka.nwosu@example.org  ")).toBeNull();
+    expect(validateEmail("  EMEKA.NWOSU@Example.ORG  ")).toBeNull();
   });
 });

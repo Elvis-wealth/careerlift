@@ -27,7 +27,7 @@ export default function HomePage() {
                 {SITE_DESCRIPTION}
               </p>
               <div className="mt-8">
-                <ButtonLink href="/sign-up" variant="primary" className="px-6 py-3 text-base">
+                <ButtonLink href="/auth" variant="primary" className="px-6 py-3 text-base">
                   Get Started
                 </ButtonLink>
               </div>

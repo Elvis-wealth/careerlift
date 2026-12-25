@@ -9,12 +9,12 @@ export const footerSections = [
   { id: "terms", label: "Terms of Service", enabled: true },
 ] as const;
 
-export const allMarketingViews = [...marketingSections, ...footerSections] as const;
+export const allViews = [...marketingSections, ...footerSections] as const;
 
 export type MarketingSectionId = (typeof marketingSections)[number]["id"];
 export type FooterSectionId = (typeof footerSections)[number]["id"];
-export type MarketingViewId = (typeof allMarketingViews)[number]["id"];
+export type MarketingViewId = (typeof allViews)[number]["id"];
 
 export function isSectionEnabled(id: MarketingViewId): boolean {
-  return allMarketingViews.find((section) => section.id === id)?.enabled ?? false;
+  return allViews.find((section) => section.id === id)?.enabled ?? false;
 }
