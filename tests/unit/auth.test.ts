@@ -160,6 +160,7 @@ function createFakeMailer() {
 describe("custom Prisma + crypto auth", () => {
   beforeEach(() => {
     process.env.IP_HASH_SECRET = "unit-test-ip-hash-key";
+    process.env.OTP_HASH_SECRET = "unit-test-otp-hash-key";
   });
 
   it("HMAC-hashes OTP, IP, and hashes session token before storing", async () => {

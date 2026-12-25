@@ -33,9 +33,9 @@ export interface AuthResult {
 }
 
 function readHashSecret(override?: string): string {
-  const secret = override ?? process.env.OTP_HASH_SECRET ?? process.env.IP_HASH_SECRET;
+  const secret = override ?? process.env.OTP_HASH_SECRET;
   if (!secret) {
-    throw new Error("Hash secret is not configured.");
+    throw new Error("OTP hash secret is not configured.");
   }
   return secret;
 }
@@ -133,19 +133,26 @@ export async function requestLoginCode(
 
   const code = generateLoginCode();
   const expiresAt = new Date(now.getTime() + OTP_EXPIRES_SECONDS * 1000);
-  // Cancel any earlier code for this email so only the newest code works.
-  await deps.prisma.verification.deleteMany({ where: { identifier: email } });
-  await deps.prisma.verification.create({
-    data: {
-      id: randomUUID(),
-      identifier: email,
-      value: hashOtpCode(code),
-      expiresAt,
-      createdAt: now,
-    },
+  // Cancel any earlier code and store the new one atomically so only the newest code works.
+  await deps.prisma.$transaction(async (tx) => {
+    await tx.verification.deleteMany({ where: { identifier: email } });
+    await tx.verification.create({
+      data: {
+        id: randomUUID(),
+        identifier: email,
+        value: hashOtpCode(code),
+        expiresAt,
+        createdAt: now,
+      },
+    });
   });
   await sendLoginCodeEmail({ to: email, code }, deps.transport);
   return { ok: true, status: 200 };
+}
+
+function isUniqueConstraintError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null || !("code" in error)) return false;
+  return (error as { code?: unknown }).code === "P2002";
 }
 
 async function findOrCreateUser(
@@ -159,15 +166,27 @@ async function findOrCreateUser(
     }
     return { id: existing.id, isNewUser: false };
   }
-  const created = await prisma.user.create({
-    data: {
-      id: randomUUID(),
-      name: email.split("@")[0] ?? "Graduate",
-      email,
-      emailVerified: true,
-    },
-  });
-  return { id: created.id, isNewUser: true };
+
+  try {
+    const created = await prisma.user.create({
+      data: {
+        id: randomUUID(),
+        name: email.split("@")[0] ?? "Graduate",
+        email,
+        emailVerified: true,
+      },
+    });
+    return { id: created.id, isNewUser: true };
+  } catch (error) {
+    // A concurrent verify created this email first; return that existing user.
+    if (!isUniqueConstraintError(error)) throw error;
+    const raced = await prisma.user.findUnique({ where: { email } });
+    if (!raced) throw error;
+    if (!raced.emailVerified) {
+      await prisma.user.update({ where: { id: raced.id }, data: { emailVerified: true } });
+    }
+    return { id: raced.id, isNewUser: false };
+  }
 }
 
 async function createSessionForEmail(
