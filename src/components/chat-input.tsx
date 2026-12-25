@@ -1,8 +1,15 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import type { FormEvent } from "react";
 import { Info, Send } from "lucide-react";
 import { Button } from "@/components/button";
+
+export interface ChatInputProps {
+  value: string;
+  submitted: boolean;
+  onChange: (next: string) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+}
 
 function ChatNotice() {
   return (
@@ -26,47 +33,38 @@ function PromptField({ value, onChange }: { value: string; onChange: (next: stri
         id="chat-prompt"
         name="prompt"
         type="text"
-        placeholder="Ask CareerLift..."
+        autoFocus
+        placeholder="Paste CV text, a job advert, or ask a question..."
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded-token-sm border border-border bg-background px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-2 focus:border-foreground"
+        className="w-full rounded-token-sm border border-border bg-background px-3 py-3 text-sm text-foreground focus:outline-none focus:border-2 focus:border-foreground"
       />
     </>
   );
 }
 
-export function ChatInput() {
-  const [message, setMessage] = useState("");
-  const [submitted, setSubmitted] = useState(false);
-
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!message.trim()) return;
-    setSubmitted(true);
-    setMessage("");
-  };
-
+export function ChatInput({ value, submitted, onChange, onSubmit }: ChatInputProps) {
   return (
-    <div className="shrink-0 border-t border-border bg-background px-4 py-3 sm:px-6">
-      {submitted ? <ChatNotice /> : null}
-      <form onSubmit={handleSubmit} className="flex items-center gap-2">
-        <PromptField
-          value={message}
-          onChange={(next) => {
-            setMessage(next);
-            if (submitted) setSubmitted(false);
-          }}
-        />
-        <Button
-          type="submit"
-          variant="primary"
-          disabled={!message.trim()}
-          aria-label="Send message"
-        >
-          <Send className="h-4 w-4" aria-hidden="true" />
-          <span className="hidden sm:inline">Send</span>
-        </Button>
-      </form>
+    <div className="shrink-0 bg-background px-4 pb-6 pt-3 sm:px-6">
+      <div className="mx-auto w-full max-w-3xl">
+        {submitted ? <ChatNotice /> : null}
+        <form onSubmit={onSubmit} className="flex items-center gap-2">
+          <PromptField value={value} onChange={onChange} />
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={!value.trim()}
+            aria-label="Send message"
+            className="py-3"
+          >
+            <Send className="h-4 w-4" aria-hidden="true" />
+            <span className="hidden sm:inline">Send</span>
+          </Button>
+        </form>
+        <p className="mt-2 text-center text-xs text-foreground opacity-70">
+          CareerLift never invents experience. Chat is not connected yet.
+        </p>
+      </div>
     </div>
   );
 }
