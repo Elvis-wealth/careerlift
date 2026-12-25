@@ -1,0 +1,231 @@
+import { describe, expect, it } from "vitest";
+import type { PrismaClient } from "@/generated/prisma";
+import { hashOtpCode, requestLoginCode, verifyLoginCode } from "@/server/auth/auth";
+import { LOCKOUT_MS, MAX_FAILED_ATTEMPTS, OTP_EXPIRES_SECONDS } from "@/server/auth/lockout";
+
+interface VerificationRow {
+  id: string;
+  identifier: string;
+  value: string;
+  expiresAt: Date;
+}
+
+interface LockRow {
+  email: string;
+  failedAttempts: number;
+  lockedUntil: Date | null;
+}
+
+interface RateRow {
+  id: string;
+  key: string;
+  count: number;
+  lastRequest: bigint;
+}
+
+interface UserRow {
+  id: string;
+  name: string;
+  email: string;
+  emailVerified: boolean;
+}
+
+interface SessionRow {
+  id: string;
+  token: string;
+  userId: string;
+  expiresAt: Date;
+}
+
+function createFakeStore() {
+  const verifications = new Map<string, VerificationRow>();
+  const locks = new Map<string, LockRow>();
+  const rates = new Map<string, RateRow>();
+  const users = new Map<string, UserRow>();
+  const sessions = new Map<string, SessionRow>();
+
+  const db = {
+    verification: {
+      deleteMany: async ({ where }: { where: { identifier: string } }) => {
+        verifications.delete(where.identifier);
+        return { count: 1 };
+      },
+      create: async ({ data }: { data: VerificationRow }) => {
+        verifications.set(data.identifier, data);
+        return data;
+      },
+      findFirst: async ({ where }: { where: { identifier: string } }) =>
+        verifications.get(where.identifier) ?? null,
+    },
+    emailLockout: {
+      findUnique: async ({ where }: { where: { email: string } }) => locks.get(where.email) ?? null,
+      upsert: async ({
+        where,
+        create,
+        update,
+      }: {
+        where: { email: string };
+        create: LockRow;
+        update: Partial<LockRow>;
+      }) => {
+        const current = locks.get(where.email);
+        const next: LockRow = current ? { ...current, ...update } : { ...create };
+        locks.set(where.email, next);
+        return next;
+      },
+      deleteMany: async ({ where }: { where: { email: string } }) => {
+        locks.delete(where.email);
+        return { count: 1 };
+      },
+    },
+    rateLimit: {
+      findUnique: async ({ where }: { where: { key: string } }) => rates.get(where.key) ?? null,
+      upsert: async ({
+        where,
+        create,
+        update,
+      }: {
+        where: { key: string };
+        create: RateRow;
+        update: Partial<RateRow>;
+      }) => {
+        const current = rates.get(where.key);
+        const next: RateRow = current ? { ...current, ...update } : { ...create };
+        rates.set(where.key, next);
+        return next;
+      },
+      update: async ({ where, data }: { where: { key: string }; data: Partial<RateRow> }) => {
+        const current = rates.get(where.key)!;
+        const next = { ...current, ...data };
+        rates.set(where.key, next);
+        return next;
+      },
+    },
+    user: {
+      findUnique: async ({ where }: { where: { email: string } }) => users.get(where.email) ?? null,
+      create: async ({ data }: { data: UserRow }) => {
+        users.set(data.email, data);
+        return data;
+      },
+      update: async ({ where, data }: { where: { id: string }; data: Partial<UserRow> }) => {
+        const user = [...users.values()].find((u) => u.id === where.id)!;
+        Object.assign(user, data);
+        return user;
+      },
+    },
+    session: {
+      create: async ({ data }: { data: SessionRow }) => {
+        sessions.set(data.token, data);
+        return data;
+      },
+    },
+    $transaction: async <T>(fn: (tx: unknown) => Promise<T>) => fn(db),
+  };
+
+  return { prisma: db as unknown as PrismaClient, verifications, sessions };
+}
+
+function createFakeMailer() {
+  const sent: string[] = [];
+  return {
+    sent,
+    transport: {
+      sendMail: async (mail: { text: string }) => {
+        const match = mail.text.match(/\b(\d{6})\b/);
+        if (match?.[1]) sent.push(match[1]);
+      },
+    },
+  };
+}
+
+describe("custom Prisma + crypto auth", () => {
+  it("hashes OTP, signs in once, and rejects code reuse", async () => {
+    const store = createFakeStore();
+    const mailer = createFakeMailer();
+    const now = new Date("2026-12-25T10:00:00.000Z");
+
+    const sent = await requestLoginCode(
+      { email: "AMINA@example.com", ipAddress: "1.1.1.1" },
+      { prisma: store.prisma, transport: mailer.transport, now },
+    );
+    expect(sent.ok).toBe(true);
+    const code = mailer.sent[0]!;
+    expect(store.verifications.get("amina@example.com")?.value).toBe(hashOtpCode(code));
+    expect(store.verifications.get("amina@example.com")?.value).not.toBe(code);
+
+    const first = await verifyLoginCode(
+      { email: "amina@example.com", code, ipAddress: "1.1.1.1" },
+      { prisma: store.prisma, now },
+    );
+    expect(first.ok).toBe(true);
+    expect(first.sessionToken).toBeTruthy();
+
+    const second = await verifyLoginCode(
+      { email: "amina@example.com", code, ipAddress: "1.1.1.1" },
+      { prisma: store.prisma, now },
+    );
+    expect(second.ok).toBe(false);
+  });
+
+  it("cancels an older code when a new code is requested and rejects expired codes", async () => {
+    const store = createFakeStore();
+    const mailer = createFakeMailer();
+    const now = new Date("2026-12-25T10:00:00.000Z");
+
+    await requestLoginCode(
+      { email: "emeka@example.com", ipAddress: "1.1.1.2" },
+      { prisma: store.prisma, transport: mailer.transport, now },
+    );
+    await requestLoginCode(
+      { email: "emeka@example.com", ipAddress: "1.1.1.2" },
+      { prisma: store.prisma, transport: mailer.transport, now },
+    );
+    const [oldCode, newCode] = mailer.sent;
+    const oldTry = await verifyLoginCode(
+      { email: "emeka@example.com", code: oldCode!, ipAddress: "1.1.1.2" },
+      { prisma: store.prisma, now },
+    );
+    expect(oldTry.ok).toBe(false);
+
+    const expiredTry = await verifyLoginCode(
+      { email: "emeka@example.com", code: newCode!, ipAddress: "1.1.1.2" },
+      { prisma: store.prisma, now: new Date(now.getTime() + OTP_EXPIRES_SECONDS * 1000) },
+    );
+    expect(expiredTry.ok).toBe(false);
+  });
+
+  it("locks on 5 wrong tries, blocks resend while locked, and unlocks after 15 minutes", async () => {
+    const store = createFakeStore();
+    const mailer = createFakeMailer();
+    const now = new Date("2026-12-25T10:00:00.000Z");
+
+    await requestLoginCode(
+      { email: "folake@example.com", ipAddress: "1.1.1.3" },
+      { prisma: store.prisma, transport: mailer.transport, now },
+    );
+
+    for (let i = 0; i < MAX_FAILED_ATTEMPTS; i += 1) {
+      await verifyLoginCode(
+        { email: "folake@example.com", code: "000000", ipAddress: "1.1.1.3" },
+        { prisma: store.prisma, now },
+      );
+    }
+
+    const blockedResend = await requestLoginCode(
+      { email: "folake@example.com", ipAddress: "1.1.1.3" },
+      { prisma: store.prisma, transport: mailer.transport, now },
+    );
+    expect(blockedResend.status).toBe(429);
+    expect(blockedResend.locked).toBe(true);
+
+    const afterLock = await requestLoginCode(
+      { email: "folake@example.com", ipAddress: "1.1.1.3" },
+      {
+        prisma: store.prisma,
+        transport: mailer.transport,
+        now: new Date(now.getTime() + LOCKOUT_MS),
+      },
+    );
+    expect(afterLock.ok).toBe(true);
+  });
+});

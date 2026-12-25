@@ -1,65 +1,119 @@
-import { toNextJsHandler } from "better-auth/next-js";
 import { NextResponse } from "next/server";
-import { getAuth } from "@/server/auth/auth";
 import {
-  clearEmailLockout,
-  getEmailLockout,
-  LOCKOUT_MESSAGE,
-  recordFailedAttempt,
-} from "@/server/auth/lockout";
+  requestLoginCode,
+  SESSION_COOKIE_NAME,
+  SESSION_MAX_AGE_SECONDS,
+  verifyLoginCode,
+} from "@/server/auth/auth";
 import { getDb } from "@/server/data/db";
 
 const OTP_SEND_PATH = "/api/auth/email-otp/send-verification-otp";
 const OTP_VERIFY_PATH = "/api/auth/sign-in/email-otp";
+const SIGN_OUT_PATH = "/api/auth/sign-out";
+const SESSION_PATH = "/api/auth/session";
 
-async function readEmailFromRequest(request: Request): Promise<string | null> {
+function readClientIp(request: Request): string {
+  const header = request.headers.get("x-vercel-forwarded-for");
+  const first = header?.split(",")[0]?.trim();
+  return first || "local";
+}
+
+function readCookie(request: Request, name: string): string | null {
+  const raw = request.headers.get("cookie") ?? "";
+  for (const part of raw.split(";")) {
+    const [key, ...rest] = part.trim().split("=");
+    if (key === name) return rest.join("=") || null;
+  }
+  return null;
+}
+
+async function readBody(request: Request): Promise<{ email?: string; otp?: string }> {
   try {
-    const body = (await request.clone().json()) as { email?: unknown };
-    return typeof body.email === "string" ? body.email : null;
+    return (await request.json()) as { email?: string; otp?: string };
   } catch {
-    return null;
+    return {};
   }
 }
 
-function lockedResponse(): NextResponse {
-  return NextResponse.json({ message: LOCKOUT_MESSAGE, locked: true }, { status: 429 });
-}
-
-async function handleVerifyResult(email: string, response: Response): Promise<Response> {
-  const prisma = getDb();
-  if (response.ok) {
-    await clearEmailLockout(prisma, email);
-    return response;
-  }
-  const nextLock = await recordFailedAttempt(prisma, email);
-  return nextLock.locked ? lockedResponse() : response;
-}
-
-async function handleOtpPost(request: Request, isVerify: boolean): Promise<Response> {
-  const email = await readEmailFromRequest(request);
-  if (email) {
-    const lock = await getEmailLockout(getDb(), email);
-    if (lock.locked) return lockedResponse();
-  }
-
-  const response = await toNextJsHandler(getAuth()).POST(request);
-  if (isVerify && email) {
-    return handleVerifyResult(email, response);
-  }
+function attachSessionCookie(response: NextResponse, token: string): NextResponse {
+  response.cookies.set(SESSION_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: SESSION_MAX_AGE_SECONDS,
+  });
   return response;
 }
 
-export async function GET(request: Request): Promise<Response> {
-  return toNextJsHandler(getAuth()).GET(request);
+export async function GET(request: Request): Promise<NextResponse> {
+  if (!new URL(request.url).pathname.endsWith(SESSION_PATH)) {
+    return NextResponse.json({ message: "Not found" }, { status: 404 });
+  }
+  const token = readCookie(request, SESSION_COOKIE_NAME);
+  if (!token) return NextResponse.json({ authenticated: false }, { status: 200 });
+
+  const session = await getDb().session.findUnique({ where: { token } });
+  const authenticated = Boolean(session && session.expiresAt > new Date());
+  return NextResponse.json({ authenticated }, { status: 200 });
 }
 
-export async function POST(request: Request): Promise<Response> {
-  const pathname = new URL(request.url).pathname;
-  const isOtpSend = pathname.endsWith(OTP_SEND_PATH);
-  const isOtpVerify = pathname.endsWith(OTP_VERIFY_PATH);
-
-  if (isOtpSend || isOtpVerify) {
-    return handleOtpPost(request, isOtpVerify);
+async function handleSendOtp(request: Request): Promise<NextResponse> {
+  const body = await readBody(request);
+  if (!body.email) {
+    return NextResponse.json({ message: "Enter your email address." }, { status: 400 });
   }
-  return toNextJsHandler(getAuth()).POST(request);
+  try {
+    const result = await requestLoginCode(
+      { email: body.email, ipAddress: readClientIp(request) },
+      { prisma: getDb() },
+    );
+    return NextResponse.json(
+      result.ok ? { ok: true } : { message: result.message, locked: result.locked },
+      { status: result.status },
+    );
+  } catch {
+    return NextResponse.json({ message: "Could not send your login code." }, { status: 500 });
+  }
+}
+
+async function handleVerifyOtp(request: Request): Promise<NextResponse> {
+  const body = await readBody(request);
+  if (!body.email || !body.otp) {
+    return NextResponse.json({ message: "Enter your email and 6-digit code." }, { status: 400 });
+  }
+  const result = await verifyLoginCode(
+    {
+      email: body.email,
+      code: body.otp,
+      ipAddress: readClientIp(request),
+      userAgent: request.headers.get("user-agent") ?? undefined,
+    },
+    { prisma: getDb() },
+  );
+  if (!result.ok || !result.sessionToken) {
+    return NextResponse.json(
+      { message: result.message, locked: result.locked },
+      { status: result.status },
+    );
+  }
+  return attachSessionCookie(NextResponse.json({ ok: true }, { status: 200 }), result.sessionToken);
+}
+
+async function handleSignOut(request: Request): Promise<NextResponse> {
+  const token = readCookie(request, SESSION_COOKIE_NAME);
+  if (token) {
+    await getDb().session.deleteMany({ where: { token } });
+  }
+  const response = NextResponse.json({ ok: true }, { status: 200 });
+  response.cookies.set(SESSION_COOKIE_NAME, "", { path: "/", maxAge: 0 });
+  return response;
+}
+
+export async function POST(request: Request): Promise<NextResponse> {
+  const pathname = new URL(request.url).pathname;
+  if (pathname.endsWith(OTP_SEND_PATH)) return handleSendOtp(request);
+  if (pathname.endsWith(OTP_VERIFY_PATH)) return handleVerifyOtp(request);
+  if (pathname.endsWith(SIGN_OUT_PATH)) return handleSignOut(request);
+  return NextResponse.json({ message: "Not found" }, { status: 404 });
 }
