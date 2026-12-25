@@ -44,7 +44,7 @@ Before any task in this table, read `.agents/skills/<name>/SKILL.md`. Read every
 | unpdf, mammoth, `@react-pdf/renderer`, docx | 3.1.0, 1.13.1, 4.9.2, 9.19.0 | Read, then create, PDF/Word |
 | Vitest, Playwright, `@axe-core/playwright`, Lighthouse | 5.1.2, 1.66.1, 4.14.1, 13.9.1 | Unit, browser, accessibility, speed tests |
 | ESLint, typescript-eslint, SonarJS plugin, Prettier, secretlint | 10.17.0, 8.77.0, 4.2.3, 3.10.3, 15.1.0 | Lint, format, secret scan |
-| Better Auth, Nodemailer through Brevo | 1.7.31, 10.6.10 on port 465 | Login codes, email |
+| Better Auth, Nodemailer through SMTP | 1.7.31, 10.6.10 on port 465 | Login codes, email |
 
 - Pin exact versions. Never install `prisma@latest`: on 22 December 2026 it pointed to a release candidate.
 - Work in the current project folder on Windows. Never use Linux-only commands in scripts. Set `* text=auto eol=lf` in `.gitattributes`, so that format checks pass on Windows and on Vercel.

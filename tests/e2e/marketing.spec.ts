@@ -26,10 +26,7 @@ test("header switches conditional views on / with dynamic head title and unchang
   await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", /\/icon\.svg/);
 
   const header = page.getByRole("banner");
-  await expect(header.getByRole("link", { name: "Get Started" })).toHaveAttribute(
-    "href",
-    "/sign-up",
-  );
+  await expect(header.getByRole("link", { name: "Get Started" })).toHaveAttribute("href", "/auth");
 
   for (const tab of VIEW_TABS) {
     await page

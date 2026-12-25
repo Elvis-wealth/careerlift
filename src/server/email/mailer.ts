@@ -18,20 +18,20 @@ interface SmtpSettings {
 }
 
 function readSmtpSettings(): SmtpSettings {
-  const host = process.env.BREVO_SMTP_HOST ?? "smtp-relay.brevo.com";
-  const port = Number(process.env.BREVO_SMTP_PORT ?? "465");
-  const user = process.env.BREVO_SMTP_USER ?? "";
-  const pass = process.env.BREVO_SMTP_PASS ?? "";
+  const host = process.env.SMTP_HOST ?? "";
+  const port = Number(process.env.SMTP_PORT ?? "465");
+  const user = process.env.SMTP_USER ?? "";
+  const pass = process.env.SMTP_PASS ?? "";
   const from = process.env.EMAIL_FROM ?? "";
 
-  if (!user || !pass || !from) {
+  if (!host || !user || !pass || !from) {
     throw new Error("Email service is not configured.");
   }
 
   return { host, port, user, pass, from };
 }
 
-export function createBrevoTransport(settings = readSmtpSettings()): MailTransport {
+export function createSmtpTransport(settings = readSmtpSettings()): MailTransport {
   return nodemailer.createTransport({
     host: settings.host,
     port: settings.port,
@@ -52,7 +52,7 @@ function resolveTransportAndFrom(transport?: MailTransport): {
     throw new Error("Email service is not configured.");
   }
   return {
-    activeTransport: transport ?? createBrevoTransport(),
+    activeTransport: transport ?? createSmtpTransport(),
     from: from || "no-reply@example.com",
   };
 }

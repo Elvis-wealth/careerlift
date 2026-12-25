@@ -35,7 +35,7 @@
 
 ### Not connected yet
 
-- Real login / Better Auth / Brevo email
+- Real login / Better Auth / SMTP email
 - AI calls (Gemini / DeepSeek)
 - CV file/photo/voice capture
 - Payments (Later in PRD)

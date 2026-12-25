@@ -46,7 +46,7 @@ CareerLift is designed around **honesty, user control, and real-world graduate c
 - **Frontend / API:** Next.js 16 (App Router), React 19, TypeScript (strict), Tailwind CSS v4
 - **Hosting:** Vercel
 - **Database:** PostgreSQL 17 with Prisma 7 (`@prisma/adapter-pg`), Docker locally
-- **Auth & Email (planned):** Better Auth with 6-digit emailed codes via Nodemailer / Brevo
+- **Auth & Email (planned):** Better Auth with 6-digit emailed codes via Nodemailer (SMTP)
 - **AI (planned):** Gemini 3.1 Flash-Lite and DeepSeek V4 Pro (routed server-side with fallback)
 - **Testing & Quality:** Vitest, Playwright, `@axe-core/playwright`, Lighthouse, ESLint (with SonarJS), Prettier, secretlint
 

@@ -150,14 +150,15 @@ function useCodeStepState(email: string) {
 export function CodeStep({ email, onBack }: { email: string; onBack: () => void }) {
   const { expiresLeft, resendLeft, verify, resending, resend } = useCodeStepState(email);
   const busy = verify.loading || resending;
-  const expiryText =
-    expiresLeft > 0
-      ? `Code expires in ${formatTimer(expiresLeft)}.`
-      : "This code has expired. Send a new one.";
-
   return (
     <form onSubmit={(e) => void verify.handleVerify(e)} noValidate className="mt-4 space-y-3">
-      <p className="text-sm text-foreground">{expiryText}</p>
+      {expiresLeft > 0 ? (
+        <p className="text-sm text-foreground">Code expires in {formatTimer(expiresLeft)}.</p>
+      ) : (
+        <p role="status" className="text-sm text-foreground">
+          This code has expired. Send a new one.
+        </p>
+      )}
       <OtpInputField
         value={verify.code}
         error={verify.error}
