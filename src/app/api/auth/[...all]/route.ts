@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  checkIpRateLimit,
   requestLoginCode,
   SESSION_COOKIE_NAME,
   SESSION_MAX_AGE_SECONDS,
@@ -51,10 +52,15 @@ export async function GET(request: Request): Promise<NextResponse> {
   if (!new URL(request.url).pathname.endsWith(SESSION_PATH)) {
     return NextResponse.json({ message: "Not found" }, { status: 404 });
   }
+  const prisma = getDb();
+  const allowed = await checkIpRateLimit(prisma, readClientIp(request));
+  if (!allowed) {
+    return NextResponse.json({ message: "Too many requests. Try again shortly." }, { status: 429 });
+  }
   const token = readCookie(request, SESSION_COOKIE_NAME);
   if (!token) return NextResponse.json({ authenticated: false }, { status: 200 });
 
-  const session = await getDb().session.findUnique({ where: { token } });
+  const session = await prisma.session.findUnique({ where: { token } });
   const authenticated = Boolean(session && session.expiresAt > new Date());
   return NextResponse.json({ authenticated }, { status: 200 });
 }
@@ -104,9 +110,14 @@ async function handleVerifyOtp(request: Request): Promise<NextResponse> {
 }
 
 async function handleSignOut(request: Request): Promise<NextResponse> {
+  const prisma = getDb();
+  const allowed = await checkIpRateLimit(prisma, readClientIp(request));
+  if (!allowed) {
+    return NextResponse.json({ message: "Too many requests. Try again shortly." }, { status: 429 });
+  }
   const token = readCookie(request, SESSION_COOKIE_NAME);
   if (token) {
-    await getDb().session.deleteMany({ where: { token } });
+    await prisma.session.deleteMany({ where: { token } });
   }
   const response = NextResponse.json({ ok: true }, { status: 200 });
   response.cookies.set(SESSION_COOKIE_NAME, "", { path: "/", maxAge: 0 });

@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type { MailTransport } from "nodemailer";
 import type { PrismaClient } from "@/generated/prisma";
 import { normalizeEmail } from "@/lib/email-check";
@@ -35,6 +35,16 @@ export function hashOtpCode(code: string): string {
   return createHash("sha256").update(code).digest("hex");
 }
 
+/**
+ * Hashes visitor IP addresses with HMAC-SHA256 so raw IPs are never stored.
+ */
+export function hashIpAddress(ipAddress: string, secret = process.env.IP_HASH_SECRET): string {
+  if (!secret) {
+    throw new Error("IP hash secret is not configured.");
+  }
+  return createHmac("sha256", secret).update(ipAddress).digest("hex");
+}
+
 function hashesMatch(expectedHex: string, actualHex: string): boolean {
   const expected = Buffer.from(expectedHex, "hex");
   const actual = Buffer.from(actualHex, "hex");
@@ -51,7 +61,7 @@ export async function checkIpRateLimit(
   ipAddress: string,
   now = new Date(),
 ): Promise<boolean> {
-  const key = `auth:${ipAddress}`;
+  const key = `auth:${hashIpAddress(ipAddress)}`;
   const nowMs = BigInt(now.getTime());
   const windowMs = BigInt(RATE_LIMIT_WINDOW_SECONDS * 1000);
   const existing = await prisma.rateLimit.findUnique({ where: { key } });
@@ -132,7 +142,7 @@ async function createSessionForEmail(
       token,
       userId: user.id,
       expiresAt,
-      ipAddress: meta.ipAddress,
+      ipAddress: hashIpAddress(meta.ipAddress),
       userAgent: meta.userAgent ?? null,
     },
   });

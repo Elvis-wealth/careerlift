@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { PrismaClient } from "@/generated/prisma";
-import { hashOtpCode, requestLoginCode, verifyLoginCode } from "@/server/auth/auth";
+import { hashIpAddress, hashOtpCode, requestLoginCode, verifyLoginCode } from "@/server/auth/auth";
 import { LOCKOUT_MS, MAX_FAILED_ATTEMPTS, OTP_EXPIRES_SECONDS } from "@/server/auth/lockout";
 
 interface VerificationRow {
@@ -35,6 +35,7 @@ interface SessionRow {
   token: string;
   userId: string;
   expiresAt: Date;
+  ipAddress: string | null;
 }
 
 function createFakeStore() {
@@ -122,7 +123,7 @@ function createFakeStore() {
     $transaction: async <T>(fn: (tx: unknown) => Promise<T>) => fn(db),
   };
 
-  return { prisma: db as unknown as PrismaClient, verifications, sessions };
+  return { prisma: db as unknown as PrismaClient, verifications, sessions, rates };
 }
 
 function createFakeMailer() {
@@ -139,7 +140,11 @@ function createFakeMailer() {
 }
 
 describe("custom Prisma + crypto auth", () => {
-  it("hashes OTP, signs in once, and rejects code reuse", async () => {
+  beforeEach(() => {
+    process.env.IP_HASH_SECRET = "unit-test-ip-hash-key";
+  });
+
+  it("hashes OTP and visitor IP addresses with HMAC-SHA256 before storing", async () => {
     const store = createFakeStore();
     const mailer = createFakeMailer();
     const now = new Date("2026-12-25T10:00:00.000Z");
@@ -150,6 +155,9 @@ describe("custom Prisma + crypto auth", () => {
     );
     expect(sent.ok).toBe(true);
     const code = mailer.sent[0]!;
+    const expectedIpHash = hashIpAddress("1.1.1.1");
+    expect(store.rates.has(`auth:${expectedIpHash}`)).toBe(true);
+    expect(store.rates.has("auth:1.1.1.1")).toBe(false);
     expect(store.verifications.get("amina@example.com")?.value).toBe(hashOtpCode(code));
     expect(store.verifications.get("amina@example.com")?.value).not.toBe(code);
 
@@ -159,6 +167,8 @@ describe("custom Prisma + crypto auth", () => {
     );
     expect(first.ok).toBe(true);
     expect(first.sessionToken).toBeTruthy();
+    expect(store.sessions.get(first.sessionToken!)?.ipAddress).toBe(expectedIpHash);
+    expect(store.sessions.get(first.sessionToken!)?.ipAddress).not.toBe("1.1.1.1");
 
     const second = await verifyLoginCode(
       { email: "amina@example.com", code, ipAddress: "1.1.1.1" },
