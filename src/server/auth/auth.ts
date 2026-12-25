@@ -13,7 +13,7 @@ import {
   recordFailedAttempt,
   RESEND_COOLDOWN_SECONDS,
 } from "@/server/auth/lockout";
-import { sendLoginCodeEmail } from "@/server/email/mailer";
+import { sendLoginCodeEmail, sendWelcomeEmail } from "@/server/email/mailer";
 
 export const SESSION_COOKIE_NAME = "careerlift_session";
 export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
@@ -148,36 +148,56 @@ export async function requestLoginCode(
   return { ok: true, status: 200 };
 }
 
+async function findOrCreateUser(
+  prisma: PrismaClient,
+  email: string,
+): Promise<{ id: string; isNewUser: boolean }> {
+  const existing = await prisma.user.findUnique({ where: { email } });
+  if (existing) {
+    if (!existing.emailVerified) {
+      await prisma.user.update({ where: { id: existing.id }, data: { emailVerified: true } });
+    }
+    return { id: existing.id, isNewUser: false };
+  }
+  const created = await prisma.user.create({
+    data: {
+      id: randomUUID(),
+      name: email.split("@")[0] ?? "Graduate",
+      email,
+      emailVerified: true,
+    },
+  });
+  return { id: created.id, isNewUser: true };
+}
+
 async function createSessionForEmail(
   prisma: PrismaClient,
-  meta: { email: string; ipAddress: string; userAgent?: string; now: Date },
+  meta: {
+    email: string;
+    ipAddress: string;
+    userAgent?: string;
+    now: Date;
+    transport?: MailTransport;
+  },
 ): Promise<string> {
-  let user = await prisma.user.findUnique({ where: { email: meta.email } });
-  if (!user) {
-    user = await prisma.user.create({
-      data: {
-        id: randomUUID(),
-        name: meta.email.split("@")[0] ?? "Graduate",
-        email: meta.email,
-        emailVerified: true,
-      },
-    });
-  } else if (!user.emailVerified) {
-    await prisma.user.update({ where: { id: user.id }, data: { emailVerified: true } });
-  }
-
+  const { id: userId, isNewUser } = await findOrCreateUser(prisma, meta.email);
   const rawToken = createSessionToken();
   const expiresAt = new Date(meta.now.getTime() + SESSION_MAX_AGE_SECONDS * 1000);
   await prisma.session.create({
     data: {
       id: randomUUID(),
       token: hashSessionToken(rawToken),
-      userId: user.id,
+      userId,
       expiresAt,
       ipAddress: hashIpAddress(meta.ipAddress),
       userAgent: meta.userAgent ?? null,
     },
   });
+
+  if (isNewUser) {
+    // Fire-and-forget so the welcome email never blocks code sending or sign-in.
+    void sendWelcomeEmail({ to: meta.email }, meta.transport).catch(() => undefined);
+  }
   return rawToken;
 }
 
@@ -215,6 +235,7 @@ export async function verifyLoginCode(
     ipAddress: input.ipAddress,
     userAgent: input.userAgent,
     now,
+    transport: deps.transport,
   });
   return { ok: true, status: 200, sessionToken };
 }
