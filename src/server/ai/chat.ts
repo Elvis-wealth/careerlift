@@ -1,5 +1,12 @@
 import { sanitizeAiOutput } from "@/lib/format-ai-text";
-import { SYSTEM_PROMPT, SYSTEM_PROMPT_VERSION, wrapUserMessage } from "@/prompts/system";
+import { SYSTEM_PROMPT_VERSION } from "@/prompts/system";
+import { buildCoachingSystemPrompt, wrapCoachingInput } from "@/prompts/wrap-input";
+import {
+  generateDeepSeekStream,
+  generateDeepSeekText,
+  type DeepSeekClientLike,
+  type DeepSeekStreamClientLike,
+} from "@/server/ai/deepseek";
 import { CARE_RESPONSE, matchesDistressPhrase } from "@/server/ai/distress";
 import {
   generateGeminiStream,
@@ -7,52 +14,81 @@ import {
   type GeminiClientLike,
   type GeminiStreamClientLike,
 } from "@/server/ai/gemini";
-import { selectModelForTask } from "@/server/ai/router";
+import { selectModelForChatAsync, selectModelForTask } from "@/server/ai/router";
 
-export interface ChatResponse {
+export const CHAT_TASK_PROMPT =
+  "TASK: Coach the graduate on their message inside <answers>. Reply in clean plain text only.";
+
+export interface CoachingAnswer {
+  careNeeded: boolean;
   reply: string;
+  originalLine?: string;
   model: string;
   promptVersion: string;
 }
 
+export interface RawCoachingAnswer {
+  careNeeded: boolean;
+  reply: string;
+  originalLine?: string;
+  model: string;
+}
+
+export interface RoutedStreamClients {
+  classifier?: GeminiClientLike;
+  gemini?: GeminiStreamClientLike;
+  deepseek?: DeepSeekStreamClientLike;
+}
+
 /**
- * Runs the distress check first, then calls Gemini with the versioned system prompt.
- * Never logs user messages or distress triggers.
+ * Normalizes a coaching answer:
+ * - If careNeeded is true, returns the fixed care message and leaves other fields empty.
+ * - Otherwise strips asterisks and replaces em dashes on AI-written text only,
+ *   never modifying the user's originalLine.
  */
-export async function runChatTurn(
-  message: string,
-  client?: GeminiClientLike,
-): Promise<ChatResponse> {
-  if (matchesDistressPhrase(message)) {
+export function normalizeCoachingAnswer(raw: RawCoachingAnswer): CoachingAnswer {
+  if (raw.careNeeded) {
     return {
-      reply: sanitizeAiOutput(CARE_RESPONSE),
+      careNeeded: true,
+      reply: CARE_RESPONSE,
       model: "rule-11-fixed",
       promptVersion: SYSTEM_PROMPT_VERSION,
     };
   }
 
-  const decision = selectModelForTask({ task: "guided-form" });
-  const result = await generateGeminiText(
-    {
-      systemInstruction: SYSTEM_PROMPT,
-      prompt: wrapUserMessage(message),
-      timeoutMs: decision.timeoutMs,
-    },
-    client,
-  );
-
-  const sanitized = sanitizeAiOutput(result.text);
   return {
-    reply: sanitized || "I could not generate a reply. Please try again.",
-    model: result.model,
+    careNeeded: false,
+    reply: sanitizeAiOutput(raw.reply),
+    originalLine: raw.originalLine,
+    model: raw.model,
     promptVersion: SYSTEM_PROMPT_VERSION,
   };
 }
 
-/**
- * Streams a chat reply after checking distress phrases first.
- * Never logs user messages or distress triggers.
- */
+function buildChatRequest(message: string, timeoutMs?: number) {
+  const fallbackTimeout = selectModelForTask({ task: "guided-form" }).timeoutMs;
+  return {
+    systemInstruction: buildCoachingSystemPrompt(CHAT_TASK_PROMPT),
+    prompt: wrapCoachingInput({ answers: message }),
+    timeoutMs: timeoutMs ?? fallbackTimeout,
+  };
+}
+
+export async function runChatTurn(
+  message: string,
+  client?: GeminiClientLike,
+): Promise<CoachingAnswer> {
+  if (matchesDistressPhrase(message)) {
+    return normalizeCoachingAnswer({ careNeeded: true, reply: "", model: "rule-11-fixed" });
+  }
+  const result = await generateGeminiText(buildChatRequest(message), client);
+  return normalizeCoachingAnswer({
+    careNeeded: false,
+    reply: result.text || "I could not generate a reply. Please try again.",
+    model: result.model,
+  });
+}
+
 export async function* streamChatTurn(
   message: string,
   client?: GeminiStreamClientLike,
@@ -61,19 +97,87 @@ export async function* streamChatTurn(
     yield sanitizeAiOutput(CARE_RESPONSE);
     return;
   }
-
-  const decision = selectModelForTask({ task: "guided-form" });
-  const stream = generateGeminiStream(
-    {
-      systemInstruction: SYSTEM_PROMPT,
-      prompt: wrapUserMessage(message),
-      timeoutMs: decision.timeoutMs,
-    },
-    client,
-  );
-
-  for await (const chunk of stream) {
+  for await (const chunk of generateGeminiStream(buildChatRequest(message), client)) {
     const cleaned = sanitizeAiOutput(chunk);
     if (cleaned) yield cleaned;
+  }
+}
+
+export async function runDeepSeekChatTurn(
+  message: string,
+  client?: DeepSeekClientLike,
+): Promise<CoachingAnswer> {
+  if (matchesDistressPhrase(message)) {
+    return normalizeCoachingAnswer({ careNeeded: true, reply: "", model: "rule-11-fixed" });
+  }
+  const result = await generateDeepSeekText(buildChatRequest(message), client);
+  return normalizeCoachingAnswer({
+    careNeeded: false,
+    reply: result.text || "I could not generate a reply. Please try again.",
+    model: result.model,
+  });
+}
+
+export async function* streamDeepSeekChatTurn(
+  message: string,
+  client?: DeepSeekStreamClientLike,
+): AsyncGenerator<string, void, unknown> {
+  if (matchesDistressPhrase(message)) {
+    yield sanitizeAiOutput(CARE_RESPONSE);
+    return;
+  }
+  for await (const chunk of generateDeepSeekStream(buildChatRequest(message), client)) {
+    const cleaned = sanitizeAiOutput(chunk);
+    if (cleaned) yield cleaned;
+  }
+}
+
+async function* streamProvider(
+  provider: "gemini" | "deepseek",
+  request: ReturnType<typeof buildChatRequest>,
+  clients?: RoutedStreamClients,
+): AsyncGenerator<string, void, unknown> {
+  const source =
+    provider === "deepseek"
+      ? generateDeepSeekStream(request, clients?.deepseek)
+      : generateGeminiStream(request, clients?.gemini);
+  for await (const chunk of source) {
+    const cleaned = sanitizeAiOutput(chunk);
+    if (cleaned) yield cleaned;
+  }
+}
+
+/**
+ * Single routed chat entry point:
+ * - Distress check runs first and calls neither model.
+ * - Complex questions go to DeepSeek, falling back to Gemini if DeepSeek fails before output starts.
+ * - Easy questions go to Gemini.
+ * Never yields or prints the model name.
+ */
+export async function* streamRoutedChatTurn(
+  message: string,
+  clients?: RoutedStreamClients,
+): AsyncGenerator<string, void, unknown> {
+  if (matchesDistressPhrase(message)) {
+    yield sanitizeAiOutput(CARE_RESPONSE);
+    return;
+  }
+
+  const decision = await selectModelForChatAsync(message, clients?.classifier);
+  const request = buildChatRequest(message, decision.timeoutMs);
+  if (decision.model === "gemini-3.1-flash-lite") {
+    yield* streamProvider("gemini", request, clients);
+    return;
+  }
+
+  let emittedAny = false;
+  try {
+    for await (const chunk of streamProvider("deepseek", request, clients)) {
+      emittedAny = true;
+      yield chunk;
+    }
+  } catch (error) {
+    if (emittedAny) throw error;
+    yield* streamProvider("gemini", buildChatRequest(message), clients);
   }
 }

@@ -111,45 +111,50 @@ async function consumeTextStream(
   if (trailing) onChunk(trailing);
 }
 
+async function requestChatStream(
+  message: string,
+  onChunk: (chunk: string) => void,
+): Promise<string | null> {
+  const response = await fetch("/api/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message }),
+  });
+  if (!response.ok || !response.body) {
+    return readErrorMessage(response);
+  }
+  await consumeTextStream(response.body, onChunk);
+  return null;
+}
+
 function useChatState() {
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [message, setMessage] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [streaming, setStreaming] = useState(false);
+  const [status, setStatus] = useState<"idle" | "loading" | "streaming">("idle");
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmed = message.trim();
-    if (!trimmed || loading) return;
+    if (!trimmed || status !== "idle") return;
     setError(null);
     setMessage("");
     setTurns((prev) => [...prev, { role: "user", content: trimmed }]);
-    setLoading(true);
-    setStreaming(false);
+    setStatus("loading");
     try {
-      const response = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: trimmed }),
-      });
-      if (!response.ok || !response.body) {
-        setError(await readErrorMessage(response));
-        return;
-      }
-      await consumeTextStream(response.body, (chunk) => {
-        setStreaming(true);
+      const failure = await requestChatStream(trimmed, (chunk) => {
+        setStatus("streaming");
         setTurns((prev) => appendChunkToLastTurn(prev, chunk));
       });
+      if (failure) setError(failure);
     } catch {
       setError("Network error. Check your connection and try again.");
     } finally {
-      setLoading(false);
-      setStreaming(false);
+      setStatus("idle");
     }
   };
 
-  return { turns, message, setMessage, loading, streaming, error, setError, handleSubmit };
+  return { turns, message, setMessage, status, error, setError, handleSubmit };
 }
 
 export function DashboardWorkspace() {
@@ -158,6 +163,9 @@ export function DashboardWorkspace() {
   return (
     <main className="flex flex-1 flex-col justify-between">
       <div className="flex flex-1 flex-col px-4 py-8 sm:px-6">
+        <p className="mx-auto mb-4 text-center text-xs text-foreground opacity-70">
+          Automatic routing: quick questions and detailed coaching are matched for you.
+        </p>
         {chat.turns.length === 0 ? (
           <div className="m-auto w-full max-w-3xl space-y-6">
             <div className="space-y-2 text-center">
@@ -171,12 +179,12 @@ export function DashboardWorkspace() {
             <StarterGrid onPick={(text) => chat.setMessage(text)} />
           </div>
         ) : (
-          <MessageList turns={chat.turns} waitingForFirstChunk={chat.loading && !chat.streaming} />
+          <MessageList turns={chat.turns} waitingForFirstChunk={chat.status === "loading"} />
         )}
       </div>
       <ChatInput
         value={chat.message}
-        loading={chat.loading}
+        loading={chat.status !== "idle"}
         error={chat.error}
         onChange={(next) => {
           chat.setMessage(next);

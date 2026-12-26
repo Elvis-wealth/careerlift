@@ -37,6 +37,8 @@ export interface GeminiTextRequest {
   systemInstruction: string;
   prompt: string;
   timeoutMs?: number;
+  model?: string;
+  temperature?: number;
 }
 
 export interface GeminiTextResponse {
@@ -63,7 +65,7 @@ export async function generateGeminiText(
   request: GeminiTextRequest,
   client?: GeminiClientLike,
 ): Promise<GeminiTextResponse> {
-  const model = getGeminiModelName();
+  const model = request.model ?? getGeminiModelName();
   const activeClient = client ?? createGeminiClient();
   const controller = new AbortController();
   const timeoutId = setTimeout(
@@ -77,7 +79,7 @@ export async function generateGeminiText(
       contents: request.prompt,
       config: {
         systemInstruction: request.systemInstruction,
-        temperature: GEMINI_TEMPERATURE,
+        temperature: request.temperature ?? GEMINI_TEMPERATURE,
         abortSignal: controller.signal,
       },
     });
