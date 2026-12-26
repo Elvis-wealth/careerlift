@@ -14,6 +14,19 @@ export interface GeminiClientLike {
   };
 }
 
+export interface GeminiStreamClientLike {
+  models: {
+    generateContentStream(params: {
+      model: string;
+      contents: string;
+      config?: {
+        systemInstruction?: string;
+        abortSignal?: AbortSignal;
+      };
+    }): Promise<AsyncIterable<{ text?: string }>>;
+  };
+}
+
 export interface GeminiTextRequest {
   systemInstruction: string;
   prompt: string;
@@ -62,6 +75,39 @@ export async function generateGeminiText(
       },
     });
     return { text: response.text ?? "", model };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+/**
+ * Streams Gemini text chunks on the server with an abort timeout.
+ * Pass a fake client in tests so no live AI call is ever made.
+ */
+export async function* generateGeminiStream(
+  request: GeminiTextRequest,
+  client?: GeminiStreamClientLike,
+): AsyncGenerator<string, void, unknown> {
+  const model = getGeminiModelName();
+  const activeClient = client ?? createGeminiClient();
+  const controller = new AbortController();
+  const timeoutId = setTimeout(
+    () => controller.abort(),
+    request.timeoutMs ?? AI_PRIMARY_FALLBACK_MS,
+  );
+
+  try {
+    const stream = await activeClient.models.generateContentStream({
+      model,
+      contents: request.prompt,
+      config: {
+        systemInstruction: request.systemInstruction,
+        abortSignal: controller.signal,
+      },
+    });
+    for await (const chunk of stream) {
+      if (chunk.text) yield chunk.text;
+    }
   } finally {
     clearTimeout(timeoutId);
   }

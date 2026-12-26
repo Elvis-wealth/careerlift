@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { ChatInput } from "@/components/chat-input";
+import { FormattedMessage } from "@/components/formatted-message";
 
 interface ChatTurn {
   role: "user" | "assistant";
@@ -44,25 +45,35 @@ function StarterGrid({ onPick }: { onPick: (prompt: string) => void }) {
   );
 }
 
-function MessageList({ turns, loading }: { turns: ChatTurn[]; loading: boolean }) {
+function MessageList({
+  turns,
+  waitingForFirstChunk,
+}: {
+  turns: ChatTurn[];
+  waitingForFirstChunk: boolean;
+}) {
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4">
       {turns.map((turn, index) => (
         <article
           key={`${turn.role}-${index}`}
-          className={`rounded-token-md border border-border p-4 text-sm leading-relaxed whitespace-pre-wrap ${
+          className={`rounded-token-md border border-border p-4 text-sm leading-relaxed ${
             turn.role === "user"
-              ? "ml-auto max-w-xl bg-primary text-primary-foreground"
+              ? "ml-auto max-w-xl whitespace-pre-wrap bg-primary text-primary-foreground"
               : "bg-background text-foreground"
           }`}
         >
           <p className="mb-1 text-xs font-semibold uppercase tracking-wide opacity-80">
             {turn.role === "user" ? "You" : "CareerLift"}
           </p>
-          <p>{turn.content}</p>
+          {turn.role === "assistant" ? (
+            <FormattedMessage content={turn.content} />
+          ) : (
+            <p>{turn.content}</p>
+          )}
         </article>
       ))}
-      {loading ? (
+      {waitingForFirstChunk ? (
         <p role="status" className="text-sm text-foreground opacity-70">
           Thinking...
         </p>
@@ -71,10 +82,40 @@ function MessageList({ turns, loading }: { turns: ChatTurn[]; loading: boolean }
   );
 }
 
+function appendChunkToLastTurn(turns: ChatTurn[], chunk: string): ChatTurn[] {
+  const last = turns[turns.length - 1];
+  if (last && last.role === "assistant") {
+    return [...turns.slice(0, -1), { role: "assistant", content: last.content + chunk }];
+  }
+  return [...turns, { role: "assistant", content: chunk }];
+}
+
+async function readErrorMessage(response: Response): Promise<string> {
+  const data = (await response.json().catch(() => ({}))) as { message?: string };
+  return data.message ?? "Could not get a reply. Try again.";
+}
+
+async function consumeTextStream(
+  body: ReadableStream<Uint8Array>,
+  onChunk: (chunk: string) => void,
+): Promise<void> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const text = decoder.decode(value, { stream: true });
+    if (text) onChunk(text);
+  }
+  const trailing = decoder.decode();
+  if (trailing) onChunk(trailing);
+}
+
 function useChatState() {
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
+  const [streaming, setStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -85,29 +126,30 @@ function useChatState() {
     setMessage("");
     setTurns((prev) => [...prev, { role: "user", content: trimmed }]);
     setLoading(true);
+    setStreaming(false);
     try {
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: trimmed }),
       });
-      const data = (await response.json().catch(() => ({}))) as {
-        reply?: string;
-        message?: string;
-      };
-      if (!response.ok || !data.reply) {
-        setError(data.message ?? "Could not get a reply. Try again.");
-      } else {
-        setTurns((prev) => [...prev, { role: "assistant", content: data.reply! }]);
+      if (!response.ok || !response.body) {
+        setError(await readErrorMessage(response));
+        return;
       }
+      await consumeTextStream(response.body, (chunk) => {
+        setStreaming(true);
+        setTurns((prev) => appendChunkToLastTurn(prev, chunk));
+      });
     } catch {
       setError("Network error. Check your connection and try again.");
     } finally {
       setLoading(false);
+      setStreaming(false);
     }
   };
 
-  return { turns, message, setMessage, loading, error, setError, handleSubmit };
+  return { turns, message, setMessage, loading, streaming, error, setError, handleSubmit };
 }
 
 export function DashboardWorkspace() {
@@ -129,7 +171,7 @@ export function DashboardWorkspace() {
             <StarterGrid onPick={(text) => chat.setMessage(text)} />
           </div>
         ) : (
-          <MessageList turns={chat.turns} loading={chat.loading} />
+          <MessageList turns={chat.turns} waitingForFirstChunk={chat.loading && !chat.streaming} />
         )}
       </div>
       <ChatInput

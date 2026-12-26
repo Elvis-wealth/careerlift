@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { runChatTurn } from "@/server/ai/chat";
+import { streamChatTurn } from "@/server/ai/chat";
 import { checkIpRateLimit } from "@/server/auth/auth";
 import { getServerSession } from "@/server/auth/session";
 import { getDb } from "@/server/data/db";
@@ -33,7 +33,29 @@ async function readJsonBody(request: Request): Promise<unknown> {
   }
 }
 
-export async function POST(request: Request): Promise<NextResponse> {
+function createTextStream(
+  first: IteratorResult<string, void>,
+  iterator: AsyncGenerator<string, void, unknown>,
+): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder();
+  return new ReadableStream<Uint8Array>({
+    async start(controller) {
+      try {
+        if (!first.done && first.value) {
+          controller.enqueue(encoder.encode(first.value));
+        }
+        for await (const chunk of iterator) {
+          controller.enqueue(encoder.encode(chunk));
+        }
+        controller.close();
+      } catch {
+        controller.close();
+      }
+    },
+  });
+}
+
+export async function POST(request: Request): Promise<Response> {
   if (!hasValidOrigin(request)) {
     return NextResponse.json({ message: "Forbidden" }, { status: 403 });
   }
@@ -52,8 +74,16 @@ export async function POST(request: Request): Promise<NextResponse> {
   }
 
   try {
-    const response = await runChatTurn(parsed.data.message);
-    return NextResponse.json(response, { status: 200 });
+    const iterator = streamChatTurn(parsed.data.message);
+    const first = await iterator.next();
+    return new Response(createTextStream(first, iterator), {
+      status: 200,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
   } catch {
     return NextResponse.json(
       { message: "Could not reach Gemini right now. Check GEMINI_API_KEY and try again." },
