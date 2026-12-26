@@ -1,5 +1,9 @@
 import { GoogleGenAI } from "@google/genai";
-import { AI_PRIMARY_FALLBACK_MS, GEMINI_DEFAULT_MODEL } from "@/server/ai/config";
+import {
+  AI_PRIMARY_FALLBACK_MS,
+  GEMINI_DEFAULT_MODEL,
+  GEMINI_TEMPERATURE,
+} from "@/server/ai/config";
 
 export interface GeminiClientLike {
   models: {
@@ -8,6 +12,7 @@ export interface GeminiClientLike {
       contents: string;
       config?: {
         systemInstruction?: string;
+        temperature?: number;
         abortSignal?: AbortSignal;
       };
     }): Promise<{ text?: string }>;
@@ -21,6 +26,7 @@ export interface GeminiStreamClientLike {
       contents: string;
       config?: {
         systemInstruction?: string;
+        temperature?: number;
         abortSignal?: AbortSignal;
       };
     }): Promise<AsyncIterable<{ text?: string }>>;
@@ -71,6 +77,7 @@ export async function generateGeminiText(
       contents: request.prompt,
       config: {
         systemInstruction: request.systemInstruction,
+        temperature: GEMINI_TEMPERATURE,
         abortSignal: controller.signal,
       },
     });
@@ -102,6 +109,7 @@ export async function* generateGeminiStream(
       contents: request.prompt,
       config: {
         systemInstruction: request.systemInstruction,
+        temperature: GEMINI_TEMPERATURE,
         abortSignal: controller.signal,
       },
     });

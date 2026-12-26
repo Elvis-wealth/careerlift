@@ -1,4 +1,5 @@
 export const GEMINI_DEFAULT_MODEL = "gemini-3.1-flash-lite";
+export const GEMINI_TEMPERATURE = 0.3;
 
 export const AI_REQUEST_TIMEOUT_MS = 45_000;
 export const AI_PRIMARY_FALLBACK_MS = 25_000;

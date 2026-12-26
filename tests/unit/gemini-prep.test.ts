@@ -32,6 +32,11 @@ describe("Gemini SDK setup", () => {
     expect(result.text).toBe("Sample response");
     expect(result.model).toBe("gemini-3.1-flash-lite");
     expect(generateContent).toHaveBeenCalledTimes(1);
+    expect(generateContent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        config: expect.objectContaining({ temperature: 0.3 }),
+      }),
+    );
   });
 });
 
