@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { isSectionEnabled, type MarketingViewId } from "@/lib/marketing";
 
 function PricingSection() {
@@ -16,12 +17,20 @@ function PricingSection() {
           </div>
         </div>
 
-        <div className="rounded-token-md border border-border p-6">
-          <h2 className="text-lg font-semibold text-foreground">Coming later</h2>
-          <p className="mt-2 text-base leading-relaxed text-foreground">
-            A paid plan is planned for a future version after testing. No price or launch date is
-            promised yet.
-          </p>
+        <div className="space-y-4 rounded-token-md border border-border p-6">
+          <div>
+            <h2 className="text-lg font-semibold text-foreground">Coming later</h2>
+            <p className="mt-2 text-base leading-relaxed text-foreground">
+              A paid plan is planned for a future version after testing. No price or launch date is
+              promised yet.
+            </p>
+          </div>
+          <Link
+            href="/test-payment"
+            className="focus-ring inline-flex min-h-11 items-center justify-center rounded-token-md border border-primary bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-background hover:text-foreground hover:border-border active:scale-[0.98]"
+          >
+            Upgrade plan
+          </Link>
         </div>
       </div>
     </section>

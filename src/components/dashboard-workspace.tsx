@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ChatInput } from "@/components/chat-input";
+import { CHATS_UPDATED_EVENT } from "@/components/dashboard-sidebar";
 import { FormattedMessage } from "@/components/formatted-message";
 
 interface ChatTurn {
@@ -90,11 +92,6 @@ function appendChunkToLastTurn(turns: ChatTurn[], chunk: string): ChatTurn[] {
   return [...turns, { role: "assistant", content: chunk }];
 }
 
-async function readErrorMessage(response: Response): Promise<string> {
-  const data = (await response.json().catch(() => ({}))) as { message?: string };
-  return data.message ?? "Could not get a reply. Try again.";
-}
-
 async function consumeTextStream(
   body: ReadableStream<Uint8Array>,
   onChunk: (chunk: string) => void,
@@ -112,23 +109,54 @@ async function consumeTextStream(
 }
 
 async function requestChatStream(
-  message: string,
+  payload: { message: string; chatId?: string },
   onChunk: (chunk: string) => void,
-): Promise<string | null> {
+): Promise<{ error?: string; chatId?: string }> {
   const response = await fetch("/api/chat", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message }),
+    body: JSON.stringify(payload),
   });
   if (!response.ok || !response.body) {
-    return readErrorMessage(response);
+    const data = (await response.json().catch(() => ({}))) as { message?: string };
+    return { error: data.message ?? "Could not get a reply. Try again." };
   }
+  const nextChatId = response.headers.get("X-Chat-Id") ?? undefined;
   await consumeTextStream(response.body, onChunk);
-  return null;
+  return { chatId: nextChatId };
+}
+
+function useLoadActiveChat(urlChatId: string | null) {
+  const [turns, setTurns] = useState<ChatTurn[]>([]);
+  const [activeChatId, setActiveChatId] = useState<string | undefined>(urlChatId ?? undefined);
+
+  useEffect(() => {
+    setActiveChatId(urlChatId ?? undefined);
+    if (!urlChatId) {
+      setTurns([]);
+      return;
+    }
+    let cancelled = false;
+    void fetch(`/api/chats/${encodeURIComponent(urlChatId)}`, { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { chat?: { messages?: ChatTurn[] } } | null) => {
+        if (!cancelled) setTurns(data?.chat?.messages ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setTurns([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [urlChatId]);
+
+  return { turns, setTurns, activeChatId, setActiveChatId };
 }
 
 function useChatState() {
-  const [turns, setTurns] = useState<ChatTurn[]>([]);
+  const router = useRouter();
+  const urlChatId = useSearchParams().get("chat");
+  const { turns, setTurns, activeChatId, setActiveChatId } = useLoadActiveChat(urlChatId);
   const [message, setMessage] = useState("");
   const [status, setStatus] = useState<"idle" | "loading" | "streaming">("idle");
   const [error, setError] = useState<string | null>(null);
@@ -142,11 +170,19 @@ function useChatState() {
     setTurns((prev) => [...prev, { role: "user", content: trimmed }]);
     setStatus("loading");
     try {
-      const failure = await requestChatStream(trimmed, (chunk) => {
-        setStatus("streaming");
-        setTurns((prev) => appendChunkToLastTurn(prev, chunk));
-      });
-      if (failure) setError(failure);
+      const result = await requestChatStream(
+        { message: trimmed, chatId: activeChatId },
+        (chunk) => {
+          setStatus("streaming");
+          setTurns((prev) => appendChunkToLastTurn(prev, chunk));
+        },
+      );
+      if (result.error) setError(result.error);
+      if (result.chatId && result.chatId !== activeChatId) {
+        setActiveChatId(result.chatId);
+        router.replace(`/home?chat=${encodeURIComponent(result.chatId)}`);
+        window.dispatchEvent(new Event(CHATS_UPDATED_EVENT));
+      }
     } catch {
       setError("Network error. Check your connection and try again.");
     } finally {
