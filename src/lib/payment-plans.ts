@@ -1,10 +1,17 @@
 export type PaymentPlanId = "starter" | "pro" | "annual";
+export type SupportedCurrency = "NGN" | "USD";
+
+const SUBUNIT_MULTIPLIER: Record<SupportedCurrency, number> = {
+  NGN: 100, // 1 Naira = 100 kobo
+  USD: 100, // 1 Dollar = 100 cents
+};
 
 export interface PaymentPlan {
   id: PaymentPlanId;
   name: string;
-  amount: number;
-  currency: "NGN";
+  /** Stored in smallest currency unit (e.g. kobo for NGN, cents for USD). */
+  amountMinor: number;
+  currency: SupportedCurrency;
   priceLabel: string;
   periodLabel: string;
   description: string;
@@ -12,15 +19,23 @@ export interface PaymentPlan {
   features: readonly string[];
 }
 
+export function toSmallestUnit(majorAmount: number, currency: SupportedCurrency = "NGN"): number {
+  return Math.round(majorAmount * SUBUNIT_MULTIPLIER[currency]);
+}
+
+export function fromSmallestUnit(minorAmount: number, currency: SupportedCurrency = "NGN"): number {
+  return minorAmount / SUBUNIT_MULTIPLIER[currency];
+}
+
 /**
  * Server-authoritative payment plans (test mode only).
- * Always look up amount and currency from this list on the server.
+ * Prices are stored in smallest units (kobo); convert only at the provider API boundary.
  */
 export const PAYMENT_PLANS: readonly PaymentPlan[] = [
   {
     id: "starter",
     name: "Starter",
-    amount: 2000,
+    amountMinor: 200_000,
     currency: "NGN",
     priceLabel: "₦2,000",
     periodLabel: "1 month (test)",
@@ -30,7 +45,7 @@ export const PAYMENT_PLANS: readonly PaymentPlan[] = [
   {
     id: "pro",
     name: "Pro",
-    amount: 5000,
+    amountMinor: 500_000,
     currency: "NGN",
     priceLabel: "₦5,000",
     periodLabel: "3 months (test)",
@@ -41,7 +56,7 @@ export const PAYMENT_PLANS: readonly PaymentPlan[] = [
   {
     id: "annual",
     name: "Graduate Pass",
-    amount: 15000,
+    amountMinor: 1_500_000,
     currency: "NGN",
     priceLabel: "₦15,000",
     periodLabel: "12 months (test)",

@@ -46,7 +46,7 @@ async function initiateCheckout(
     txRef: started.txRef,
     userId: session?.userId ?? null,
     planId: plan.id,
-    amount: plan.amount,
+    amount: plan.amountMinor,
     currency: plan.currency,
   });
   const response = NextResponse.json({ link: started.link }, { status: 200 });

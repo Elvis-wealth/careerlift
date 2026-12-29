@@ -1,8 +1,14 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
-import { getPaymentPlan, type PaymentPlanId } from "@/lib/payment-plans";
+import {
+  fromSmallestUnit,
+  getPaymentPlan,
+  toSmallestUnit,
+  type PaymentPlanId,
+  type SupportedCurrency,
+} from "@/lib/payment-plans";
 
-export const TEST_PAYMENT_AMOUNT = 2000;
-export const TEST_PAYMENT_CURRENCY = "NGN";
+export const TEST_PAYMENT_AMOUNT_MINOR = 200_000;
+export const TEST_PAYMENT_CURRENCY: SupportedCurrency = "NGN";
 export const TEST_PAYMENT_EMAIL = "test-buyer@example.com";
 export const TEST_PAYMENT_COOKIE = "cl_flw_tx_ref";
 export const TEST_PAYMENT_COOKIE_MAX_AGE = 60 * 30;
@@ -15,24 +21,24 @@ export type FetchLike = typeof fetch;
 export interface StartPaymentResult {
   txRef: string;
   planId: PaymentPlanId;
-  amount: number;
-  currency: "NGN";
+  amountMinor: number;
+  currency: SupportedCurrency;
   link: string;
 }
 
 export interface VerifyPaymentInput {
   transactionId: string;
   expectedTxRef: string;
-  expectedAmount?: number;
-  expectedCurrency?: string;
+  expectedAmountMinor?: number;
+  expectedCurrency?: SupportedCurrency;
   fetchFn?: FetchLike;
 }
 
 export interface VerifyPaymentResult {
   confirmed: boolean;
   reason: string;
-  amount?: number;
-  currency?: string;
+  amountMinor?: number;
+  currency?: SupportedCurrency;
 }
 
 export interface SignedCheckoutCookie {
@@ -119,9 +125,25 @@ function isValidFlutterwaveLink(link: unknown): link is string {
   }
 }
 
+function buildPaymentBody(
+  txRef: string,
+  appUrl: string,
+  plan: NonNullable<ReturnType<typeof getPaymentPlan>>,
+): string {
+  return JSON.stringify({
+    tx_ref: txRef,
+    amount: fromSmallestUnit(plan.amountMinor, plan.currency),
+    currency: plan.currency,
+    redirect_url: `${appUrl}/test-payment`,
+    customer: { email: TEST_PAYMENT_EMAIL },
+    meta: { planId: plan.id },
+    customizations: { title: `CareerLift ${plan.name} (Test)` },
+  });
+}
+
 /**
  * Starts a server-priced Flutterwave test payment for the chosen plan.
- * Never accepts amount, currency, or customer email from the browser.
+ * Flutterwave expects major units (Naira), while our DB stores smallest units (kobo).
  */
 export async function startTestPayment(input: {
   appUrl: string;
@@ -131,38 +153,22 @@ export async function startTestPayment(input: {
 }): Promise<StartPaymentResult> {
   const secretKey = readTestSecretKey(input.secretKey);
   const plan = getPaymentPlan(input.planId ?? "starter");
-  if (!plan) {
-    throw new Error("Invalid payment plan.");
-  }
+  if (!plan) throw new Error("Invalid payment plan.");
   const txRef = `cl-test-${randomUUID()}`;
   const fetcher = input.fetchFn ?? fetch;
 
   const response = await fetcher(`${FLW_API_BASE}/payments`, {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${secretKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      tx_ref: txRef,
-      amount: plan.amount,
-      currency: plan.currency,
-      redirect_url: `${input.appUrl}/test-payment`,
-      customer: { email: TEST_PAYMENT_EMAIL },
-      meta: { planId: plan.id },
-      customizations: { title: `CareerLift ${plan.name} (Test)` },
-    }),
+    headers: { Authorization: `Bearer ${secretKey}`, "Content-Type": "application/json" },
+    body: buildPaymentBody(txRef, input.appUrl, plan),
   });
-
-  if (!response.ok) {
-    throw new Error("Flutterwave could not start the test payment.");
-  }
+  if (!response.ok) throw new Error("Flutterwave could not start the test payment.");
   const payload = (await response.json()) as { status?: string; data?: { link?: unknown } };
   const link = payload.data?.link;
   if (payload.status !== "success" || !isValidFlutterwaveLink(link)) {
     throw new Error("Flutterwave did not return a valid payment link.");
   }
-  return { txRef, planId: plan.id, amount: plan.amount, currency: plan.currency, link };
+  return { txRef, planId: plan.id, amountMinor: plan.amountMinor, currency: plan.currency, link };
 }
 
 interface FlwVerifyData {
@@ -174,25 +180,32 @@ interface FlwVerifyData {
 
 function evaluateVerificationData(
   data: FlwVerifyData | undefined,
-  expected: { txRef: string; amount: number; currency: string },
+  expected: { txRef: string; amountMinor: number; currency: SupportedCurrency },
 ): VerifyPaymentResult {
   if (!data || data.status !== "successful") {
     return { confirmed: false, reason: "Transaction was not successful." };
   }
-  if (data.amount !== expected.amount) {
-    return { confirmed: false, reason: "Payment amount did not match." };
-  }
   if (data.currency !== expected.currency) {
     return { confirmed: false, reason: "Payment currency did not match." };
+  }
+  const receivedMinor =
+    typeof data.amount === "number" ? toSmallestUnit(data.amount, expected.currency) : NaN;
+  if (receivedMinor !== expected.amountMinor) {
+    return { confirmed: false, reason: "Payment amount did not match." };
   }
   if (data.tx_ref !== expected.txRef) {
     return { confirmed: false, reason: "Payment reference did not match." };
   }
-  return { confirmed: true, reason: "verified", amount: data.amount, currency: data.currency };
+  return {
+    confirmed: true,
+    reason: "verified",
+    amountMinor: receivedMinor,
+    currency: expected.currency,
+  };
 }
 
 /**
- * Verifies a returning Flutterwave transaction server-side against the expected plan price.
+ * Verifies a returning Flutterwave transaction server-side in smallest units (kobo/cents).
  */
 export async function verifyTestPayment(
   input: VerifyPaymentInput,
@@ -218,7 +231,7 @@ export async function verifyTestPayment(
   }
   return evaluateVerificationData(payload.data, {
     txRef: input.expectedTxRef,
-    amount: input.expectedAmount ?? TEST_PAYMENT_AMOUNT,
+    amountMinor: input.expectedAmountMinor ?? TEST_PAYMENT_AMOUNT_MINOR,
     currency: input.expectedCurrency ?? TEST_PAYMENT_CURRENCY,
   });
 }

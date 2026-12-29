@@ -1,6 +1,9 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { PrismaClient } from "@/generated/prisma";
-import { TEST_PAYMENT_AMOUNT, TEST_PAYMENT_CURRENCY } from "@/server/payments/flutterwave-test";
+import {
+  TEST_PAYMENT_AMOUNT_MINOR,
+  TEST_PAYMENT_CURRENCY,
+} from "@/server/payments/flutterwave-test";
 
 export type PaymentLogSource = "server" | "return" | "webhook";
 
@@ -79,7 +82,7 @@ export async function createPendingPayment(
     currency?: string;
   },
 ): Promise<{ id: string }> {
-  const amount = input.amount ?? TEST_PAYMENT_AMOUNT;
+  const amount = input.amount ?? TEST_PAYMENT_AMOUNT_MINOR;
   const currency = input.currency ?? TEST_PAYMENT_CURRENCY;
   const planId = input.planId ?? "starter";
 

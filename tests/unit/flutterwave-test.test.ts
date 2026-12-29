@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { POST as startPaymentPost } from "@/app/api/test-payment/start/route";
+import { fromSmallestUnit, toSmallestUnit } from "@/lib/payment-plans";
 import {
   readTestSecretKey,
   signTxRefCookie,
@@ -17,6 +18,15 @@ function makeJsonResponse(body: unknown, status = 200): Response {
     headers: { "Content-Type": "application/json" },
   });
 }
+
+describe("currency smallest-unit conversion", () => {
+  it("converts Naira to kobo and Dollars to cents safely", () => {
+    expect(toSmallestUnit(2000, "NGN")).toBe(200_000);
+    expect(fromSmallestUnit(200_000, "NGN")).toBe(2000);
+    expect(toSmallestUnit(19.99, "USD")).toBe(1999);
+    expect(fromSmallestUnit(1999, "USD")).toBe(19.99);
+  });
+});
 
 describe("Flutterwave test payment guardrails", () => {
   afterEach(() => {
@@ -49,7 +59,7 @@ describe("Flutterwave test payment guardrails", () => {
     expect(verifyTxRefCookie(undefined, TEST_KEY)).toBeNull();
   });
 
-  it("starts a server-priced payment for the selected plan via fetch", async () => {
+  it("sends major Naira to Flutterwave while returning kobo for DB storage", async () => {
     const fakeFetch = vi.fn(async () =>
       makeJsonResponse({
         status: "success",
@@ -66,7 +76,7 @@ describe("Flutterwave test payment guardrails", () => {
 
     expect(started.txRef.startsWith("cl-test-")).toBe(true);
     expect(started.planId).toBe("pro");
-    expect(started.amount).toBe(5000);
+    expect(started.amountMinor).toBe(500_000);
     const callBody = JSON.parse(
       String((fakeFetch.mock.calls[0] as unknown as [string, RequestInit])[1].body),
     );
@@ -77,7 +87,7 @@ describe("Flutterwave test payment guardrails", () => {
 });
 
 describe("Flutterwave verifyTestPayment", () => {
-  it("confirms only when status, expected plan amount, currency, and tx_ref match", async () => {
+  it("confirms in smallest units when status, amount, currency, and tx_ref match", async () => {
     const fakeFetch = vi.fn(async () =>
       makeJsonResponse({
         status: "success",
@@ -88,13 +98,14 @@ describe("Flutterwave verifyTestPayment", () => {
       {
         transactionId: "12345",
         expectedTxRef: "cl-test-abc",
-        expectedAmount: 5000,
+        expectedAmountMinor: 500_000,
         expectedCurrency: "NGN",
         fetchFn: fakeFetch,
       },
       TEST_KEY,
     );
     expect(result.confirmed).toBe(true);
+    expect(result.amountMinor).toBe(500_000);
   });
 
   it("rejects failed, wrong amount, wrong currency, wrong tx_ref, and cancelled", async () => {

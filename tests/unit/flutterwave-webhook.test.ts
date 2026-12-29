@@ -127,23 +127,36 @@ describe("payment logging and idempotency", () => {
     await createPendingPayment(prisma, {
       txRef: "cl-test-1",
       planId: "pro",
-      amount: 5000,
+      amount: 500_000,
       currency: "NGN",
     });
     const first = await recordVerifiedPayment(
       prisma,
-      { txRef: "cl-test-1", transactionId: "999", planId: "pro", amount: 5000, currency: "NGN" },
+      {
+        txRef: "cl-test-1",
+        transactionId: "999",
+        planId: "pro",
+        amount: 500_000,
+        currency: "NGN",
+      },
       "webhook",
     );
     const second = await recordVerifiedPayment(
       prisma,
-      { txRef: "cl-test-1", transactionId: "999", planId: "pro", amount: 5000, currency: "NGN" },
+      {
+        txRef: "cl-test-1",
+        transactionId: "999",
+        planId: "pro",
+        amount: 500_000,
+        currency: "NGN",
+      },
       "webhook",
     );
 
     expect(first.alreadyRecorded).toBe(false);
     expect(second.alreadyRecorded).toBe(true);
     expect(rows.size).toBe(1);
+    expect(rows.get("cl-test-1")?.amount).toBe(500_000);
     expect(rows.get("cl-test-1")?.status).toBe("successful");
     expect(logs.map((entry) => entry.event)).toEqual([
       "checkout_started",

@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/server/data/db";
 import {
   isPaymentsTestModeEnabled,
-  TEST_PAYMENT_AMOUNT,
+  TEST_PAYMENT_AMOUNT_MINOR,
   TEST_PAYMENT_CURRENCY,
   verifyTestPayment,
 } from "@/server/payments/flutterwave-test";
+import type { SupportedCurrency } from "@/lib/payment-plans";
 import {
   appendPaymentLog,
   recordVerifiedPayment,
@@ -24,12 +25,12 @@ interface FlutterwaveWebhookPayload {
 async function verifyWebhookPayment(
   txRef: string,
   transactionId: string,
-  expected: { id: string | null; planId: string; amount: number; currency: string },
+  expected: { id: string | null; planId: string; amount: number; currency: SupportedCurrency },
 ): Promise<boolean> {
   const verification = await verifyTestPayment({
     transactionId,
     expectedTxRef: txRef,
-    expectedAmount: expected.amount,
+    expectedAmountMinor: expected.amount,
     expectedCurrency: expected.currency,
   });
   if (verification.confirmed) return true;
@@ -55,8 +56,8 @@ async function processWebhookTransaction(
   const expected = {
     id: existing?.id ?? null,
     planId: existing?.planId ?? "starter",
-    amount: existing?.amount ?? TEST_PAYMENT_AMOUNT,
-    currency: existing?.currency ?? TEST_PAYMENT_CURRENCY,
+    amount: existing?.amount ?? TEST_PAYMENT_AMOUNT_MINOR,
+    currency: (existing?.currency === "USD" ? "USD" : TEST_PAYMENT_CURRENCY) as SupportedCurrency,
   };
   await appendPaymentLog(prisma, {
     paymentId: expected.id,

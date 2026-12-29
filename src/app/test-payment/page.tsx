@@ -38,7 +38,7 @@ async function verifyAndRecordReturn(
     {
       transactionId,
       expectedTxRef: txRef,
-      expectedAmount: plan.amount,
+      expectedAmountMinor: plan.amountMinor,
       expectedCurrency: plan.currency,
     },
     secretKey,
@@ -51,7 +51,7 @@ async function verifyAndRecordReturn(
       event: "return_unverified",
       status: "failed",
       source: "return",
-      amount: plan.amount,
+      amount: plan.amountMinor,
       currency: plan.currency,
       message: verification.reason,
     });
@@ -59,7 +59,7 @@ async function verifyAndRecordReturn(
   }
   await recordVerifiedPayment(
     prisma,
-    { txRef, transactionId, planId: plan.id, amount: plan.amount, currency: plan.currency },
+    { txRef, transactionId, planId: plan.id, amount: plan.amountMinor, currency: plan.currency },
     "return",
   );
   return { confirmed: true, planName: plan.name, priceLabel: plan.priceLabel, txRef };
