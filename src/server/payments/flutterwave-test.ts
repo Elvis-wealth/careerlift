@@ -1,11 +1,6 @@
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
-import {
-  fromSmallestUnit,
-  getPaymentPlan,
-  toSmallestUnit,
-  type PaymentPlanId,
-  type SupportedCurrency,
-} from "@/lib/payment-plans";
+import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import type { PaymentPlanId, SupportedCurrency } from "@/lib/payment-plan-types";
+import { fromSmallestUnit, getPaymentPlan, toSmallestUnit } from "@/server/payments/plans";
 
 export const TEST_PAYMENT_AMOUNT_MINOR = 200_000;
 export const TEST_PAYMENT_CURRENCY: SupportedCurrency = "NGN";
@@ -145,22 +140,36 @@ function buildPaymentBody(
  * Starts a server-priced Flutterwave test payment for the chosen plan.
  * Flutterwave expects major units (Naira), while our DB stores smallest units (kobo).
  */
+/**
+ * Derives a deterministic tx_ref from an optional idempotency key so retried
+ * checkout start requests reuse the exact same reference.
+ */
+export function deriveTxRef(idempotencyKey?: string): string {
+  const trimmed = idempotencyKey?.trim();
+  if (!trimmed) return `cl-test-${randomUUID()}`;
+  const digest = createHash("sha256").update(trimmed).digest("hex").slice(0, 24);
+  return `cl-idem-${digest}`;
+}
+
 export async function startTestPayment(input: {
   appUrl: string;
   planId?: PaymentPlanId;
+  amountMinorOverride?: number;
+  idempotencyKey?: string;
   fetchFn?: FetchLike;
   secretKey?: string;
 }): Promise<StartPaymentResult> {
   const secretKey = readTestSecretKey(input.secretKey);
   const plan = getPaymentPlan(input.planId ?? "starter");
   if (!plan) throw new Error("Invalid payment plan.");
-  const txRef = `cl-test-${randomUUID()}`;
+  const chargeMinor = input.amountMinorOverride ?? plan.amountMinor;
+  const txRef = deriveTxRef(input.idempotencyKey);
   const fetcher = input.fetchFn ?? fetch;
 
   const response = await fetcher(`${FLW_API_BASE}/payments`, {
     method: "POST",
     headers: { Authorization: `Bearer ${secretKey}`, "Content-Type": "application/json" },
-    body: buildPaymentBody(txRef, input.appUrl, plan),
+    body: buildPaymentBody(txRef, input.appUrl, { ...plan, amountMinor: chargeMinor }),
   });
   if (!response.ok) throw new Error("Flutterwave could not start the test payment.");
   const payload = (await response.json()) as { status?: string; data?: { link?: unknown } };
@@ -168,7 +177,7 @@ export async function startTestPayment(input: {
   if (payload.status !== "success" || !isValidFlutterwaveLink(link)) {
     throw new Error("Flutterwave did not return a valid payment link.");
   }
-  return { txRef, planId: plan.id, amountMinor: plan.amountMinor, currency: plan.currency, link };
+  return { txRef, planId: plan.id, amountMinor: chargeMinor, currency: plan.currency, link };
 }
 
 interface FlwVerifyData {

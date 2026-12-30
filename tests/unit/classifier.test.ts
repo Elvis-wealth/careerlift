@@ -82,11 +82,15 @@ describe("streamRoutedChatTurn with Gemini classifier", () => {
     const geminiUnused = vi.fn();
     const out: string[] = [];
 
-    for await (const chunk of streamRoutedChatTurn("Borderline question about my work", {
-      classifier: { models: { generateContent: classifierComplex } },
-      gemini: { models: { generateContentStream: geminiUnused } },
-      deepseek: { chat: { completions: { create: deepseekOk } } },
-    })) {
+    for await (const chunk of streamRoutedChatTurn(
+      "Borderline question about my work",
+      {
+        classifier: { models: { generateContent: classifierComplex } },
+        gemini: { models: { generateContentStream: geminiUnused } },
+        deepseek: { chat: { completions: { create: deepseekOk } } },
+      },
+      { isPaidUser: true },
+    )) {
       out.push(chunk);
     }
 

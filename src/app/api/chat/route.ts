@@ -6,6 +6,7 @@ import { checkIpRateLimit } from "@/server/auth/auth";
 import { getServerSession } from "@/server/auth/session";
 import { appendChatMessage, createChat, getUserChat } from "@/server/data/chats";
 import { getDb } from "@/server/data/db";
+import { getUserEntitlement } from "@/server/payments/entitlements";
 
 const chatRequestSchema = z.object({
   message: z.string().trim().min(1, "Enter a message.").max(4000, "Message is too long."),
@@ -69,28 +70,26 @@ async function resolveTargetChat(userId: string, chatId: string | undefined, mes
   return getUserChat(prisma, userId, chatId);
 }
 
+const STREAM_HEADERS = {
+  "Content-Type": "text/plain; charset=utf-8",
+  "Cache-Control": "no-cache, no-transform",
+  "X-Content-Type-Options": "nosniff",
+};
+
 async function handlePersistedChat(
   userId: string,
   message: string,
   chatId: string | undefined,
 ): Promise<Response> {
   if (matchesDistressPhrase(message)) {
-    return new Response(CARE_RESPONSE, {
-      status: 200,
-      headers: {
-        "Content-Type": "text/plain; charset=utf-8",
-        "Cache-Control": "no-cache, no-transform",
-        "X-Content-Type-Options": "nosniff",
-      },
-    });
+    return new Response(CARE_RESPONSE, { status: 200, headers: STREAM_HEADERS });
   }
   const chat = await resolveTargetChat(userId, chatId, message);
-  if (!chat) {
-    return NextResponse.json({ message: "Not found" }, { status: 404 });
-  }
+  if (!chat) return NextResponse.json({ message: "Not found" }, { status: 404 });
   const prisma = getDb();
+  const entitlement = await getUserEntitlement(prisma, userId);
   await appendChatMessage(prisma, { chatId: chat.id, role: "user", content: message });
-  const iterator = streamRoutedChatTurn(message);
+  const iterator = streamRoutedChatTurn(message, undefined, { isPaidUser: entitlement.isPaid });
   const first = await iterator.next();
   const stream = createPersistedTextStream({
     first,
@@ -101,12 +100,7 @@ async function handlePersistedChat(
   });
   return new Response(stream, {
     status: 200,
-    headers: {
-      "Content-Type": "text/plain; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
-      "X-Content-Type-Options": "nosniff",
-      "X-Chat-Id": chat.id,
-    },
+    headers: { ...STREAM_HEADERS, "X-Chat-Id": chat.id },
   });
 }
 

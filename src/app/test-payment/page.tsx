@@ -3,7 +3,8 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PaymentPlanPicker } from "@/components/test-payment-button";
-import { getPaymentPlan, type PaymentPlan } from "@/lib/payment-plans";
+import type { PublicPaymentPlan } from "@/lib/payment-plan-types";
+import { getServerSession } from "@/server/auth/session";
 import { getDb } from "@/server/data/db";
 import {
   isPaymentsTestModeEnabled,
@@ -12,6 +13,12 @@ import {
   verifyTestPayment,
   verifyTxRefCookieData,
 } from "@/server/payments/flutterwave-test";
+import {
+  getPaymentPlan,
+  getPublicPaymentPlans,
+  type ServerPaymentPlan,
+} from "@/server/payments/plans";
+import { calculateProrationQuote, formatMinorCurrency } from "@/server/payments/proration";
 import { appendPaymentLog, recordVerifiedPayment } from "@/server/payments/record-payment";
 
 export const dynamic = "force-dynamic";
@@ -28,30 +35,52 @@ interface ReturnState {
   keyError?: string;
 }
 
+async function buildQuotedPlans(): Promise<PublicPaymentPlan[]> {
+  const session = await getServerSession();
+  const currentSub = session
+    ? await getDb().subscription.findUnique({ where: { userId: session.userId } })
+    : null;
+  return getPublicPaymentPlans().map((plan) => {
+    const quote = calculateProrationQuote({
+      currentSubscription: currentSub,
+      targetPlanId: plan.id,
+    });
+    const labelMap = {
+      new: `Choose ${plan.name}`,
+      upgrade: `Upgrade to ${plan.name} (${quote.chargeLabel})`,
+      downgrade: `Downgrade to ${plan.name}`,
+      same_plan: "Current plan",
+    };
+    return {
+      ...plan,
+      actionKind: quote.action,
+      actionLabel: labelMap[quote.action],
+      quoteSummary: quote.action === "new" ? undefined : quote.summary,
+    };
+  });
+}
+
 async function verifyAndRecordReturn(
   txRef: string,
   transactionId: string,
-  plan: PaymentPlan,
+  plan: ServerPaymentPlan,
 ): Promise<ReturnState> {
-  const secretKey = readTestSecretKey();
-  const verification = await verifyTestPayment(
-    {
-      transactionId,
-      expectedTxRef: txRef,
-      expectedAmountMinor: plan.amountMinor,
-      expectedCurrency: plan.currency,
-    },
-    secretKey,
-  );
   const prisma = getDb();
+  const pending = await prisma.payment.findUnique({ where: { txRef } });
+  const expectedAmountMinor = pending?.amount ?? plan.amountMinor;
+  const verification = await verifyTestPayment(
+    { transactionId, expectedTxRef: txRef, expectedAmountMinor, expectedCurrency: plan.currency },
+    readTestSecretKey(),
+  );
   if (!verification.confirmed) {
     await appendPaymentLog(prisma, {
+      paymentId: pending?.id ?? null,
       txRef,
       transactionId,
       event: "return_unverified",
       status: "failed",
       source: "return",
-      amount: plan.amountMinor,
+      amount: expectedAmountMinor,
       currency: plan.currency,
       message: verification.reason,
     });
@@ -59,10 +88,15 @@ async function verifyAndRecordReturn(
   }
   await recordVerifiedPayment(
     prisma,
-    { txRef, transactionId, planId: plan.id, amount: plan.amountMinor, currency: plan.currency },
+    { txRef, transactionId, planId: plan.id, amount: expectedAmountMinor, currency: plan.currency },
     "return",
   );
-  return { confirmed: true, planName: plan.name, priceLabel: plan.priceLabel, txRef };
+  return {
+    confirmed: true,
+    planName: plan.name,
+    priceLabel: formatMinorCurrency(expectedAmountMinor, plan.currency),
+    txRef,
+  };
 }
 
 async function resolveReturnState(
@@ -126,21 +160,21 @@ function PaymentResultCard({ result }: { result: ReturnState }) {
 export default async function TestPaymentPage({ searchParams }: TestPaymentPageProps) {
   if (!isPaymentsTestModeEnabled()) notFound();
   const params = await searchParams;
-  const isReturning = params.status !== undefined || params.transaction_id !== undefined;
-  if (isReturning) {
+  if (params.status !== undefined || params.transaction_id !== undefined) {
     return (
       <PaymentResultCard result={await resolveReturnState(params.status, params.transaction_id)} />
     );
   }
+  const plans = await buildQuotedPlans();
   return (
     <main className="mx-auto flex min-h-screen max-w-5xl flex-col items-center justify-center px-4 py-12">
       <div className="mb-8 space-y-2 text-center">
         <h1 className="text-3xl font-bold tracking-tight text-foreground">Upgrade your plan</h1>
         <p className="text-sm text-foreground opacity-80">
-          Choose a plan below. Flutterwave test mode is active — no real card is charged.
+          Choose a plan below. Upgrades automatically credit unused time. Test mode only.
         </p>
       </div>
-      <PaymentPlanPicker />
+      <PaymentPlanPicker plans={plans} />
     </main>
   );
 }

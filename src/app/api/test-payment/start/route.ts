@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getPaymentPlan, type PaymentPlan } from "@/lib/payment-plans";
 import { getServerSession } from "@/server/auth/session";
 import { getDb } from "@/server/data/db";
 import {
@@ -11,10 +10,12 @@ import {
   TEST_PAYMENT_COOKIE,
   TEST_PAYMENT_COOKIE_MAX_AGE,
 } from "@/server/payments/flutterwave-test";
+import { getPaymentPlan, type ServerPaymentPlan } from "@/server/payments/plans";
 import { createPendingPayment } from "@/server/payments/record-payment";
 
 const startRequestSchema = z.object({
   planId: z.enum(["starter", "pro", "annual"]).default("starter"),
+  idempotencyKey: z.string().trim().min(8).max(128).optional(),
 });
 
 function hasValidOrigin(request: Request): boolean {
@@ -28,19 +29,24 @@ function hasValidOrigin(request: Request): boolean {
   }
 }
 
-async function resolveSelectedPlan(request: Request): Promise<PaymentPlan | null> {
+async function resolveCheckoutInput(
+  request: Request,
+): Promise<{ plan: ServerPaymentPlan; idempotencyKey?: string } | null> {
   const body = (await request.json().catch(() => ({}))) as unknown;
   const parsed = startRequestSchema.safeParse(body);
-  return parsed.success ? getPaymentPlan(parsed.data.planId) : null;
+  if (!parsed.success) return null;
+  const plan = getPaymentPlan(parsed.data.planId);
+  return plan ? { plan, idempotencyKey: parsed.data.idempotencyKey } : null;
 }
 
 async function initiateCheckout(
   request: Request,
-  plan: PaymentPlan,
+  input: { plan: ServerPaymentPlan; idempotencyKey?: string },
   secretKey: string,
 ): Promise<NextResponse> {
+  const { plan, idempotencyKey } = input;
   const appUrl = (process.env.APP_URL ?? new URL(request.url).origin).replace(/\/$/, "");
-  const started = await startTestPayment({ appUrl, planId: plan.id, secretKey });
+  const started = await startTestPayment({ appUrl, planId: plan.id, idempotencyKey, secretKey });
   const session = await getServerSession();
   await createPendingPayment(getDb(), {
     txRef: started.txRef,
@@ -77,13 +83,13 @@ export async function POST(request: Request): Promise<NextResponse> {
     return NextResponse.json({ message }, { status: 400 });
   }
 
-  const plan = await resolveSelectedPlan(request);
-  if (!plan) {
+  const checkoutInput = await resolveCheckoutInput(request);
+  if (!checkoutInput) {
     return NextResponse.json({ message: "Choose a valid payment plan." }, { status: 400 });
   }
 
   try {
-    return await initiateCheckout(request, plan, secretKey);
+    return await initiateCheckout(request, checkoutInput, secretKey);
   } catch {
     return NextResponse.json(
       { message: "Could not start the test payment right now. Please try again." },

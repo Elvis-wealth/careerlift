@@ -147,19 +147,30 @@ async function* streamProvider(
   }
 }
 
+export interface RoutedChatOptions {
+  /** Only paid users (active, cancelled-not-ended, or in 2-day grace period) access DeepSeek. */
+  isPaidUser?: boolean;
+}
+
 /**
  * Single routed chat entry point:
- * - Distress check runs first and calls neither model.
- * - Complex questions go to DeepSeek, falling back to Gemini if DeepSeek fails before output starts.
- * - Easy questions go to Gemini.
+ * - Distress check runs first and calls no model.
+ * - Free users always use Gemini (the weaker model).
+ * - Paid users get smart routing: complex -> DeepSeek (Gemini fallback), easy -> Gemini.
  * Never yields or prints the model name.
  */
 export async function* streamRoutedChatTurn(
   message: string,
   clients?: RoutedStreamClients,
+  options?: RoutedChatOptions,
 ): AsyncGenerator<string, void, unknown> {
   if (matchesDistressPhrase(message)) {
     yield sanitizeAiOutput(CARE_RESPONSE);
+    return;
+  }
+
+  if (!options?.isPaidUser) {
+    yield* streamProvider("gemini", buildChatRequest(message), clients);
     return;
   }
 

@@ -18,6 +18,7 @@ model User {
   sessions      Session[]
   accounts      Account[]
   chats         Chat[]
+  subscription  Subscription?
 
   @@map("user")
 }
@@ -88,20 +89,36 @@ model EmailLockout {
 }
 
 model Payment {
-  id            String       @id
-  txRef         String       @unique
-  transactionId String?      @unique
-  userId        String?
-  planId        String       @default("starter")
-  amount        Int
-  currency      String
-  status        String
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
-  logs          PaymentLog[]
+  id                  String       @id
+  txRef               String       @unique
+  transactionId       String?      @unique
+  userId              String?
+  planId              String       @default("starter")
+  amount              Int
+  refundedAmountMinor Int          @default(0)
+  currency            String
+  status              String
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+  logs                PaymentLog[]
 
   @@index([userId])
   @@map("payment")
+}
+
+model Subscription {
+  id               String    @id
+  userId           String    @unique
+  planId           String
+  status           String
+  autoRenew        Boolean   @default(true)
+  currentPeriodEnd DateTime
+  cancelledAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("subscription")
 }
 
 model PaymentLog {

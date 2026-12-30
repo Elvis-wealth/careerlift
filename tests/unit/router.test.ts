@@ -54,10 +54,14 @@ describe("smart chat routing", () => {
     const createOk = vi.fn(async () => fakeDeepSeekStream(["DeepSeek reply."]));
     const geminiUnused = vi.fn();
     const okOut: string[] = [];
-    for await (const chunk of streamRoutedChatTurn("Help me tailor a cover letter.", {
-      gemini: { models: { generateContentStream: geminiUnused } },
-      deepseek: { chat: { completions: { create: createOk } } },
-    })) {
+    for await (const chunk of streamRoutedChatTurn(
+      "Help me tailor a cover letter.",
+      {
+        gemini: { models: { generateContentStream: geminiUnused } },
+        deepseek: { chat: { completions: { create: createOk } } },
+      },
+      { isPaidUser: true },
+    )) {
       okOut.push(chunk);
     }
     expect(okOut.join("")).toBe("DeepSeek reply.");
@@ -68,10 +72,14 @@ describe("smart chat routing", () => {
     });
     const geminiFallback = vi.fn(async () => fakeGeminiStream(["Fallback reply."]));
     const fallbackOut: string[] = [];
-    for await (const chunk of streamRoutedChatTurn("Help me tailor a cover letter.", {
-      gemini: { models: { generateContentStream: geminiFallback } },
-      deepseek: { chat: { completions: { create: createFail } } },
-    })) {
+    for await (const chunk of streamRoutedChatTurn(
+      "Help me tailor a cover letter.",
+      {
+        gemini: { models: { generateContentStream: geminiFallback } },
+        deepseek: { chat: { completions: { create: createFail } } },
+      },
+      { isPaidUser: true },
+    )) {
       fallbackOut.push(chunk);
     }
     expect(fallbackOut.join("")).toBe("Fallback reply.");

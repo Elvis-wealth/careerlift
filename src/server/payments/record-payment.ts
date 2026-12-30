@@ -1,5 +1,6 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { PrismaClient } from "@/generated/prisma";
+import { activateSubscription } from "@/server/payments/entitlements";
 import {
   TEST_PAYMENT_AMOUNT_MINOR,
   TEST_PAYMENT_CURRENCY,
@@ -26,6 +27,11 @@ export interface PaymentLogInput {
   amount?: number | null;
   currency?: string | null;
   message?: string | null;
+}
+
+function isUniqueConstraintError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null || !("code" in error)) return false;
+  return (error as { code?: unknown }).code === "P2002";
 }
 
 /**
@@ -70,7 +76,7 @@ export async function appendPaymentLog(
 
 /**
  * Creates a pending payment record and logs checkout_started.
- * userId is nullable so both logged-in and guest payments are recorded.
+ * Idempotent by txRef so retried checkout requests reuse the same row.
  */
 export async function createPendingPayment(
   prisma: PrismaClient,
@@ -114,55 +120,77 @@ export async function createPendingPayment(
   return { id: payment.id };
 }
 
-async function upsertSuccessfulPayment(
+async function claimPaymentAtomically(
   prisma: PrismaClient,
   input: VerifiedPaymentRecord,
-): Promise<{ id: string }> {
-  return prisma.payment.upsert({
-    where: { txRef: input.txRef },
-    update: {
-      transactionId: input.transactionId,
-      status: "successful",
-      amount: input.amount,
-      currency: input.currency,
-    },
-    create: {
-      id: randomUUID(),
-      txRef: input.txRef,
-      transactionId: input.transactionId,
-      userId: input.userId ?? null,
-      planId: input.planId ?? "starter",
-      amount: input.amount,
-      currency: input.currency,
-      status: "successful",
-    },
-  });
+): Promise<{ paymentId: string | null; alreadyRecorded: boolean }> {
+  try {
+    const updated = await prisma.payment.updateMany({
+      where: { txRef: input.txRef, status: { not: "successful" } },
+      data: {
+        transactionId: input.transactionId,
+        status: "successful",
+        amount: input.amount,
+        currency: input.currency,
+      },
+    });
+    const existing = await prisma.payment.findUnique({ where: { txRef: input.txRef } });
+    if (existing) {
+      return { paymentId: existing.id, alreadyRecorded: updated.count === 0 };
+    }
+    const created = await prisma.payment.create({
+      data: {
+        id: randomUUID(),
+        txRef: input.txRef,
+        transactionId: input.transactionId,
+        userId: input.userId ?? null,
+        planId: input.planId ?? "starter",
+        amount: input.amount,
+        currency: input.currency,
+        status: "successful",
+      },
+    });
+    return { paymentId: created.id, alreadyRecorded: false };
+  } catch (error) {
+    if (!isUniqueConstraintError(error)) throw error;
+    const raced = await prisma.payment.findUnique({ where: { txRef: input.txRef } });
+    return { paymentId: raced?.id ?? null, alreadyRecorded: true };
+  }
 }
 
 /**
- * Records a verified Flutterwave payment idempotently and logs the event.
+ * Records a verified Flutterwave payment atomically and idempotently.
+ * Handles concurrent duplicate webhooks safely without double-recording or throwing P2002.
  */
 export async function recordVerifiedPayment(
   prisma: PrismaClient,
   input: VerifiedPaymentRecord,
   source: PaymentLogSource = "webhook",
 ): Promise<{ alreadyRecorded: boolean }> {
-  const existing = await prisma.payment.findUnique({ where: { txRef: input.txRef } });
-  const isDuplicate =
-    existing?.status === "successful" && existing.transactionId === input.transactionId;
-  const paymentId = isDuplicate ? existing.id : (await upsertSuccessfulPayment(prisma, input)).id;
+  const { paymentId, alreadyRecorded } = await claimPaymentAtomically(prisma, input);
+
+  if (!alreadyRecorded && paymentId) {
+    const paymentRow = await prisma.payment.findUnique({ where: { txRef: input.txRef } });
+    const targetUserId = paymentRow?.userId ?? input.userId ?? null;
+    if (targetUserId) {
+      await activateSubscription(prisma, {
+        userId: targetUserId,
+        planId: paymentRow?.planId ?? input.planId ?? "starter",
+      });
+    }
+  }
 
   await appendPaymentLog(prisma, {
     paymentId,
     txRef: input.txRef,
     transactionId: input.transactionId,
-    event: isDuplicate ? `${source}_duplicate` : `${source}_verified`,
+    event: alreadyRecorded ? `${source}_duplicate` : `${source}_verified`,
     status: "successful",
     source,
     amount: input.amount,
     currency: input.currency,
-    message: isDuplicate ? "duplicate event ignored" : null,
+    message: alreadyRecorded ? "duplicate event ignored" : null,
   });
 
-  return { alreadyRecorded: isDuplicate };
+  return { alreadyRecorded };
 }

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { POST as startPaymentPost } from "@/app/api/test-payment/start/route";
-import { fromSmallestUnit, toSmallestUnit } from "@/lib/payment-plans";
+import { fromSmallestUnit, getPublicPaymentPlans, toSmallestUnit } from "@/server/payments/plans";
 import {
+  deriveTxRef,
   readTestSecretKey,
   signTxRefCookie,
   startTestPayment,
@@ -25,6 +26,21 @@ describe("currency smallest-unit conversion", () => {
     expect(fromSmallestUnit(200_000, "NGN")).toBe(2000);
     expect(toSmallestUnit(19.99, "USD")).toBe(1999);
     expect(fromSmallestUnit(1999, "USD")).toBe(19.99);
+  });
+
+  it("omits numeric billing amounts from public UI plans", () => {
+    for (const plan of getPublicPaymentPlans()) {
+      expect("amountMinor" in plan).toBe(false);
+    }
+  });
+
+  it("derives deterministic tx_ref from idempotencyKey", () => {
+    const first = deriveTxRef("attempt-key-12345");
+    const retry = deriveTxRef("attempt-key-12345");
+    const other = deriveTxRef("attempt-key-67890");
+    expect(first).toBe(retry);
+    expect(first).not.toBe(other);
+    expect(first.startsWith("cl-idem-")).toBe(true);
   });
 });
 

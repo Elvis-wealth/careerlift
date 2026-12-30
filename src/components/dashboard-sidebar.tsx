@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowUpRight, LogOut, Menu, Plus, Trash2, X } from "lucide-react";
+import { SubscriptionPanel } from "@/components/subscription-panel";
 
 interface ChatListItem {
   id: string;
@@ -183,6 +184,7 @@ function SidebarContent({ onClose }: { onClose?: () => void }) {
         <SidebarChatControls onClose={onClose} />
       </div>
       <div className="space-y-3 border-t border-border pt-4">
+        <SubscriptionPanel />
         <Link
           href="/test-payment"
           onClick={onClose}

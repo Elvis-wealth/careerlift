@@ -7,26 +7,47 @@ import {
   verifyWebhookHash,
 } from "@/server/payments/record-payment";
 
+interface FakePaymentRow {
+  id: string;
+  txRef: string;
+  transactionId: string | null;
+  userId: string | null;
+  planId: string;
+  amount: number;
+  currency: string;
+  status: string;
+}
+
 function createFakePaymentPrisma() {
-  const rows = new Map<
-    string,
-    {
-      id: string;
-      txRef: string;
-      transactionId: string | null;
-      userId: string | null;
-      planId: string;
-      amount: number;
-      currency: string;
-      status: string;
-    }
-  >();
+  const rows = new Map<string, FakePaymentRow>();
   const logs: Array<{ event: string; status: string; source: string; txRef: string }> = [];
 
   const prisma = {
     payment: {
       findUnique: vi.fn(async ({ where }: { where: { txRef: string } }) => {
         return rows.get(where.txRef) ?? null;
+      }),
+      updateMany: vi.fn(
+        async ({
+          where,
+          data,
+        }: {
+          where: { txRef: string; status: { not: string } };
+          data: Partial<FakePaymentRow>;
+        }) => {
+          const existing = rows.get(where.txRef);
+          if (!existing || existing.status === where.status.not) return { count: 0 };
+          rows.set(where.txRef, { ...existing, ...data });
+          return { count: 1 };
+        },
+      ),
+      create: vi.fn(async ({ data }: { data: FakePaymentRow }) => {
+        if (rows.has(data.txRef)) {
+          const err = Object.assign(new Error("Unique constraint failed"), { code: "P2002" });
+          throw err;
+        }
+        rows.set(data.txRef, data);
+        return data;
       }),
       upsert: vi.fn(
         async ({
@@ -35,22 +56,8 @@ function createFakePaymentPrisma() {
           create,
         }: {
           where: { txRef: string };
-          update: Partial<{
-            transactionId: string;
-            status: string;
-            amount: number;
-            currency: string;
-          }>;
-          create: {
-            id: string;
-            txRef: string;
-            transactionId: string | null;
-            userId: string | null;
-            planId: string;
-            amount: number;
-            currency: string;
-            status: string;
-          };
+          update: Partial<FakePaymentRow>;
+          create: FakePaymentRow;
         }) => {
           const existing = rows.get(where.txRef);
           const next = existing ? { ...existing, ...update } : create;
@@ -120,8 +127,8 @@ describe("Flutterwave webhook security", () => {
   });
 });
 
-describe("payment logging and idempotency", () => {
-  it("logs checkout_started, webhook_verified, and webhook_duplicate", async () => {
+describe("atomic payment logging and idempotency", () => {
+  it("records once even when called concurrently and logs duplicate", async () => {
     const { prisma, rows, logs } = createFakePaymentPrisma();
 
     await createPendingPayment(prisma, {
@@ -130,38 +137,40 @@ describe("payment logging and idempotency", () => {
       amount: 500_000,
       currency: "NGN",
     });
-    const first = await recordVerifiedPayment(
-      prisma,
-      {
-        txRef: "cl-test-1",
-        transactionId: "999",
-        planId: "pro",
-        amount: 500_000,
-        currency: "NGN",
-      },
-      "webhook",
-    );
-    const second = await recordVerifiedPayment(
-      prisma,
-      {
-        txRef: "cl-test-1",
-        transactionId: "999",
-        planId: "pro",
-        amount: 500_000,
-        currency: "NGN",
-      },
-      "webhook",
-    );
 
-    expect(first.alreadyRecorded).toBe(false);
-    expect(second.alreadyRecorded).toBe(true);
+    const [first, second] = await Promise.all([
+      recordVerifiedPayment(
+        prisma,
+        {
+          txRef: "cl-test-1",
+          transactionId: "999",
+          planId: "pro",
+          amount: 500_000,
+          currency: "NGN",
+        },
+        "webhook",
+      ),
+      recordVerifiedPayment(
+        prisma,
+        {
+          txRef: "cl-test-1",
+          transactionId: "999",
+          planId: "pro",
+          amount: 500_000,
+          currency: "NGN",
+        },
+        "webhook",
+      ),
+    ]);
+
+    expect([first.alreadyRecorded, second.alreadyRecorded].sort()).toEqual([false, true]);
     expect(rows.size).toBe(1);
     expect(rows.get("cl-test-1")?.amount).toBe(500_000);
     expect(rows.get("cl-test-1")?.status).toBe("successful");
-    expect(logs.map((entry) => entry.event)).toEqual([
+    expect(logs.map((entry) => entry.event).sort()).toEqual([
       "checkout_started",
-      "webhook_verified",
       "webhook_duplicate",
+      "webhook_verified",
     ]);
   });
 });
